@@ -1,0 +1,19 @@
+# NAS 部署：docker compose up -d
+# 数据持久化：./data（WAL + snapshot），修改 token 后 restart 生效
+services:
+  global-ai-memory:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    # image: global-ai-memory:1.0.0   # 也可预构建后直接引用
+    container_name: global-ai-memory
+    ports:
+      - "8900:8900"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config.yaml:/app/configs/config.yaml:ro
+      - ./tokens.json:/app/configs/tokens.json:ro
+    restart: unless-stopped
+    # NAS 上建议加内存限制防止 OOM 影响其他服务
+    # mem_limit: 512m

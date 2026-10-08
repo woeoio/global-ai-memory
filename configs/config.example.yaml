@@ -1,0 +1,24 @@
+# global-ai-memory 配置示例
+# 所有字段均有默认值，最小化部署可直接使用本文件。
+
+server:
+  addr: ":8900"            # HTTP 监听地址
+  data_dir: "./data"       # WAL + Snapshot 数据目录（挂载到容器卷）
+
+auth:
+  enabled: true            # false = 单用户宽松模式（仅信任内网）
+  tokens_file: "./configs/tokens.json"
+
+persistence:
+  fsync: "always"          # always: 每写刷盘（最安全）| interval: 后台定时
+  fsync_interval_ms: 1000  # interval 模式的刷盘周期
+  snapshot_interval_min: 30   # 自动快照最小间隔（分钟）
+  snapshot_wal_count: 5000    # WAL 累计条数阈值，触发 compact
+
+log:
+  dir: "./logs"            # 按日期 YYYY-MM-DD.log；留空则仅 stdout
+  level: "info"            # debug | info | warn | error
+
+search:
+  default_limit: 10        # 检索默认返回条数
+  max_limit: 50            # 单次检索上限
