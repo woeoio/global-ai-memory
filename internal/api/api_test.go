@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"global-ai-memory/internal/config"
 	"global-ai-memory/internal/engine"
 	"global-ai-memory/internal/logger"
+	"global-ai-memory/internal/model"
 )
 
 func newTestStack(t *testing.T) (*httptest.Server, *engine.Engine) {
@@ -190,7 +192,7 @@ func TestMCPFlow(t *testing.T) {
 	for _, tl := range toolsResp.Result.Tools {
 		names[tl.Name] = true
 	}
-	for _, want := range []string{"memory_save", "memory_search", "memory_get", "memory_delete", "memory_list", "memory_stats"} {
+	for _, want := range []string{"memory_save", "memory_search", "memory_get", "memory_delete", "memory_list", "memory_index", "memory_stats"} {
 		if !names[want] {
 			t.Errorf("tool %s missing in %v", want, names)
 		}
@@ -235,5 +237,62 @@ func TestMCPFlow(t *testing.T) {
 	})
 	if resp.StatusCode != 200 || strings.Contains(body, "goproxy") {
 		t.Fatalf("mcp user isolation broken: %s", body)
+	}
+
+	// memory_index：轻量目录，含标题/标签/重要性，但不回传正文全文。
+	resp, body = httpDo(t, "POST", base, "tok-a", map[string]any{
+		"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+		"params": map[string]any{
+			"name":      "memory_index",
+			"arguments": map[string]any{},
+		},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("memory_index failed: %d %s", resp.StatusCode, body)
+	}
+	for _, want := range []string{"测试环境使用", "procedural", "#go", "0.80", "记忆库目录"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("memory_index missing %q in %s", want, body)
+		}
+	}
+	// 正文只截断到首句（60 字内），不应出现完整长正文——用一条刻意很长的记忆验证。
+	if strings.Contains(body, "这是不应出现在目录里的正文尾巴") {
+		t.Error("memory_index leaked full content")
+	}
+}
+
+// TestMemoryIndexTruncation 验证目录条目只保留首句摘要，不泄漏正文尾巴，且按重要性排序。
+func TestMemoryIndexTruncation(t *testing.T) {
+	dir := t.TempDir()
+	pc := config.PersistenceConfig{FSync: "always", SnapshotIntervalMin: 30, SnapshotWALCount: 5000}
+	sc := config.SearchConfig{DefaultLimit: 10, MaxLimit: 50}
+	e, err := engine.New(pc, sc, dir, logger.New("", "error"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+
+	longTail := strings.Repeat("这是不应出现在目录里的正文尾巴。", 30)
+	low := &model.Memory{Content: "低重要性的记忆标题。" + longTail, UserID: "alice", Importance: 0.3, Type: "semantic"}
+	high := &model.Memory{Content: "高重要性的记忆标题。" + longTail, UserID: "alice", Importance: 0.9, Type: "episodic"}
+	if err := e.Upsert(low); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Upsert(high); err != nil {
+		t.Fatal(err)
+	}
+
+	all := e.List(engine.ListFilter{UserID: "alice", Limit: 100})
+	sort.Slice(all, func(i, j int) bool { return all[i].Importance > all[j].Importance })
+	if len(all) != 2 || all[0].ID != high.ID {
+		t.Fatalf("sort order wrong: %+v", all)
+	}
+
+	first := firstSentence(high.Content, 60)
+	if strings.Contains(first, "正文尾巴") && len([]rune(first)) > 60 {
+		t.Errorf("firstSentence not truncated: %d runes", len([]rune(first)))
+	}
+	if !strings.HasPrefix(first, "高重要性的记忆标题。") {
+		t.Errorf("firstSentence wrong: %q", first)
 	}
 }

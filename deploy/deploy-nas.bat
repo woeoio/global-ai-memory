@@ -22,7 +22,7 @@ if errorlevel 1 (
 if not exist dist mkdir dist
 
 echo [1/3] Cross-compile linux/amd64 ...
-set GOOS=linux&& set GOARCH=amd64&& set CGO_ENABLED=0&& go build -trimpath -ldflags="-s -w -X main.version=1.1.4" -o dist\%BINARY% ./cmd/server
+set GOOS=linux&& set GOARCH=amd64&& set CGO_ENABLED=0&& go build -trimpath -ldflags="-s -w -X main.version=1.1.5" -o dist\%BINARY% ./cmd/server
 if errorlevel 1 (
     echo [ERROR] build failed
     exit /b 1

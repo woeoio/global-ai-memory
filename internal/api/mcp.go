@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 
@@ -42,7 +43,7 @@ func NewMCPHandler(e *engine.Engine, a *auth.Manager) *MCPHandler {
 		},
 		&mcp.StreamableHTTPOptions{
 			// Stateless：同时服务 2026-07-28 无会话协议与旧版 2025-11-25 会话协商
-			Stateless:   true,
+			Stateless:    true,
 			JSONResponse: true, // 简单工具调用直接返回 JSON，避免 SSE 流开销
 		},
 	)
@@ -115,6 +116,25 @@ type listIn struct {
 }
 type listOut struct {
 	Memories []model.Memory `json:"memories"`
+}
+
+// indexIn/indexOut memory_index 的入参与轻量目录条目。
+// 只回传供「扫目录、按图索骥」的最小字段，不回传正文，避免撑爆上下文。
+type indexIn struct {
+	Type  string `json:"type,omitempty" jsonschema:"按类型过滤"`
+	Limit int    `json:"limit,omitempty" jsonschema:"返回条数，默认 100；全库目录可传更大值"`
+}
+type indexEntry struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Type       string   `json:"type"`
+	Tags       []string `json:"tags,omitempty"`
+	Importance float64  `json:"importance"`
+	UpdatedAt  string   `json:"updated_at"`
+}
+type indexOut struct {
+	Total int          `json:"total"`
+	Items []indexEntry `json:"items"`
 }
 
 func (h *MCPHandler) registerTools(s *mcp.Server, user string) {
@@ -222,6 +242,58 @@ func (h *MCPHandler) registerTools(s *mcp.Server, user string) {
 		}
 		memories := e.List(engine.ListFilter{UserID: user, Type: in.Type, Limit: limit})
 		return textJSON(map[string]any{"memories": memories}), listOut{Memories: memories}, nil
+	})
+
+	// memory_index：全库轻量目录（只回传 id + 首句标题 + 标签 + 类型 + 重要性，不回传正文）。
+	// 用途：新会话冷启动时一次拿到整个记忆库的「目录」，据此判断有哪些记忆、
+	// 再用 memory_get(id) 取全文 / memory_search(关键词) 按内容检索。
+	// 与 memory_list 的区别：list 返回完整正文（重），index 只返回可扫读的条目（轻）。
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "memory_index",
+		Description: "列出当前用户全部记忆的轻量目录（仅 id + 首句标题 + 标签 + 类型 + 重要性，不含正文），" +
+			"按重要性降序。新会话想先搞清楚「记忆库里都有哪些内容、不盲目」时优先调用本工具：" +
+			"一次拿到全库目录后，用 memory_get(id) 读某条全文、用 memory_search(关键词) 按内容检索。",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in indexIn) (*mcp.CallToolResult, indexOut, error) {
+		limit := in.Limit
+		if limit <= 0 {
+			limit = 100
+		}
+		// 取全量（含 type 过滤）后在内存中按重要性排序，再截断 limit。
+		all := e.List(engine.ListFilter{UserID: user, Type: in.Type, Limit: 100000})
+		sort.Slice(all, func(i, j int) bool {
+			if all[i].Importance != all[j].Importance {
+				return all[i].Importance > all[j].Importance
+			}
+			return all[i].UpdatedAt.After(all[j].UpdatedAt)
+		})
+		total := len(all)
+		if limit > total {
+			limit = total
+		}
+		items := make([]indexEntry, 0, limit)
+		for _, m := range all[:limit] {
+			items = append(items, indexEntry{
+				ID:         m.ID,
+				Title:      firstSentence(m.Content, 60),
+				Type:       m.Type,
+				Tags:       m.Tags,
+				Importance: m.Importance,
+				UpdatedAt:  m.UpdatedAt.Format("2006-01-02"),
+			})
+		}
+		out := indexOut{Total: total, Items: items}
+		// 文本通道给可扫读的目录；结构化通道保留完整 JSON 条目。
+		var b strings.Builder
+		fmt.Fprintf(&b, "记忆库目录：共 %d 条，本次列出 %d 条（按重要性降序，均不含正文）：\n", total, len(items))
+		for _, it := range items {
+			tags := ""
+			if len(it.Tags) > 0 {
+				tags = "（#" + strings.Join(it.Tags, " #") + "）"
+			}
+			fmt.Fprintf(&b, "- [%s %.2f] %s %s%s\n", it.Type, it.Importance, it.ID, it.Title, tags)
+		}
+		b.WriteString("用 memory_get(id) 读全文；按内容找请用 memory_search(关键词)。")
+		return textResult(b.String()), out, nil
 	})
 
 	// memory_stats

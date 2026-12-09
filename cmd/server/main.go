@@ -21,7 +21,7 @@ import (
 	"global-ai-memory/internal/logger"
 )
 
-var version = "1.1.4"
+var version = "1.1.5"
 
 // statusWriter 捕获响应状态码供访问日志使用。
 type statusWriter struct {
