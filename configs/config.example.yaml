@@ -8,6 +8,7 @@ server:
 auth:
   enabled: true            # false = 单用户宽松模式（仅信任内网）
   tokens_file: "./configs/tokens.json"
+  admin_user: "admin"      # 拥有全局视图与运维权限的用户名，可改为你自己的名字
 
 persistence:
   fsync: "always"          # always: 每写刷盘（最安全）| interval: 后台定时

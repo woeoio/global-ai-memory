@@ -32,7 +32,7 @@ func newTestStack(t *testing.T) (*httptest.Server, *engine.Engine) {
 	}
 	t.Cleanup(func() { e.Close() })
 
-	a, err := auth.New(true, tokens)
+	a, err := auth.New(true, tokens, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}

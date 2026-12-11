@@ -11,22 +11,26 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AdminUser 拥有全局视图与运维权限的内置用户。
-const AdminUser = "admin"
+// DefaultAdminUser 默认拥有全局视图与运维权限的用户名。
+const DefaultAdminUser = "admin"
 
 // DefaultUser 未启用认证时的单用户。
 const DefaultUser = "default"
 
 // Manager 认证管理器。
 type Manager struct {
-	enabled bool
-	tokens  map[string]string // token -> userID
+	enabled   bool
+	adminUser string
+	tokens    map[string]string // token -> userID
 }
 
 // New 加载 tokens 文件（JSON: {"<token>": "<userID>"}）。
-// enabled=false 时进入单用户宽松模式。
-func New(enabled bool, tokensFile string) (*Manager, error) {
-	m := &Manager{enabled: enabled, tokens: map[string]string{}}
+// enabled=false 时进入单用户宽松模式；adminUser 为空时取 DefaultAdminUser。
+func New(enabled bool, tokensFile, adminUser string) (*Manager, error) {
+	if adminUser == "" {
+		adminUser = DefaultAdminUser
+	}
+	m := &Manager{enabled: enabled, adminUser: adminUser, tokens: map[string]string{}}
 	if !enabled {
 		return m, nil
 	}
@@ -81,4 +85,7 @@ func (m *Manager) GinMiddleware() gin.HandlerFunc {
 }
 
 // IsAdmin 判断用户是否管理员。
-func IsAdmin(user string) bool { return user == AdminUser }
+func (m *Manager) IsAdmin(user string) bool { return user == m.adminUser }
+
+// AdminUser 返回当前管理员用户名。
+func (m *Manager) AdminUser() string { return m.adminUser }

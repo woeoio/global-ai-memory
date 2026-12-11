@@ -72,7 +72,7 @@ func main() {
 	}
 
 	// 认证
-	authMgr, err := auth.New(cfg.Auth.Enabled, cfg.Auth.TokensFile)
+	authMgr, err := auth.New(cfg.Auth.Enabled, cfg.Auth.TokensFile, cfg.Auth.AdminUser)
 	if err != nil {
 		log.Errorf("auth init failed: %v", err)
 		os.Exit(1)

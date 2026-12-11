@@ -18,22 +18,27 @@ LOG_DIR="${LOG_DIR:-/app/logs}"
 TOKENS_FILE="$CONFIG_DIR/tokens.json"
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
+# 拥有全局视图与运维权限的用户名（对应 config.yaml 的 auth.admin_user）
+ADMIN_USER="${ADMIN_USER:-admin}"
 
 mkdir -p "$CONFIG_DIR" "$DATA_DIR" "$LOG_DIR"
 
 # 1) 配置文件缺失时用镜像内默认模板补齐
 if [ ! -f "$CONFIG_DIR/config.yaml" ]; then
     cp /app/defaults/config.example.yaml "$CONFIG_DIR/config.yaml"
+    if [ "$ADMIN_USER" != "admin" ]; then
+        sed -i "s|^\(  admin_user:\).*\$|\1 \"$ADMIN_USER\"|" "$CONFIG_DIR/config.yaml"
+    fi
     echo "[init] 已生成 config.yaml"
 fi
 
 # 2) token 缺失或仍是占位符时随机生成，保证每次部署都有可用的强 token
 if [ ! -f "$TOKENS_FILE" ] || grep -q "CHANGE_ME" "$TOKENS_FILE" 2>/dev/null; then
     TOKEN=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
-    printf '{\n  "%s": "admin"\n}\n' "$TOKEN" > "$TOKENS_FILE"
+    printf '{\n  "%s": "%s"\n}\n' "$TOKEN" "$ADMIN_USER" > "$TOKENS_FILE"
     chmod 600 "$TOKENS_FILE"
     echo "================================================================"
-    echo "[init] 已生成访问 token（user=admin）:"
+    echo "[init] 已生成访问 token（user=$ADMIN_USER）:"
     echo ""
     echo "    $TOKEN"
     echo ""

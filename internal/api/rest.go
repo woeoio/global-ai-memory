@@ -89,7 +89,7 @@ func (s *Server) getMemory(c *gin.Context) {
 		return
 	}
 	user := userOf(c)
-	if m.UserID != user && !auth.IsAdmin(user) {
+	if m.UserID != user && !s.auth.IsAdmin(user) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "not your memory"})
 		return
 	}
@@ -105,7 +105,7 @@ func (s *Server) listMemories(c *gin.Context) {
 		Offset: atoiDefault(c.Query("offset"), 0),
 	}
 	user := userOf(c)
-	if !auth.IsAdmin(user) {
+	if !s.auth.IsAdmin(user) {
 		f.UserID = user
 	}
 	c.JSON(http.StatusOK, gin.H{"memories": s.engine.List(f)})
@@ -119,7 +119,7 @@ func (s *Server) deleteMemory(c *gin.Context) {
 		return
 	}
 	user := userOf(c)
-	if m.UserID != user && !auth.IsAdmin(user) {
+	if m.UserID != user && !s.auth.IsAdmin(user) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "not your memory"})
 		return
 	}
@@ -152,7 +152,7 @@ func (s *Server) search(c *gin.Context) {
 		Tags:   req.Tags,
 		Limit:  req.Limit,
 	}
-	if auth.IsAdmin(q.UserID) && c.Query("all") == "1" {
+	if s.auth.IsAdmin(q.UserID) && c.Query("all") == "1" {
 		// admin 可指定跨用户检索
 		if u := c.Query("user"); u != "" {
 			q.UserID = u
@@ -164,14 +164,14 @@ func (s *Server) search(c *gin.Context) {
 func (s *Server) stats(c *gin.Context) {
 	user := userOf(c)
 	scope := ""
-	if !auth.IsAdmin(user) {
+	if !s.auth.IsAdmin(user) {
 		scope = user
 	}
 	c.JSON(http.StatusOK, s.engine.StatsFor(scope))
 }
 
 func (s *Server) snapshot(c *gin.Context) {
-	if !auth.IsAdmin(userOf(c)) {
+	if !s.auth.IsAdmin(userOf(c)) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "admin only"})
 		return
 	}

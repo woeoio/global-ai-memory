@@ -210,7 +210,7 @@ func (h *MCPHandler) registerTools(s *mcp.Server, user string) {
 		Description: "按 ID 读取一条记忆。",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in getIn) (*mcp.CallToolResult, struct{}, error) {
 		m, ok := e.Get(in.ID)
-		if !ok || (m.UserID != user && !auth.IsAdmin(user)) {
+		if !ok || (m.UserID != user && !h.auth.IsAdmin(user)) {
 			return nil, struct{}{}, fmt.Errorf("memory %s not found", in.ID)
 		}
 		return textJSON(m), struct{}{}, nil
@@ -222,7 +222,7 @@ func (h *MCPHandler) registerTools(s *mcp.Server, user string) {
 		Description: "按 ID 删除一条记忆（仅能删除自己的）。",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in deleteIn) (*mcp.CallToolResult, struct{}, error) {
 		m, ok := e.Get(in.ID)
-		if !ok || (m.UserID != user && !auth.IsAdmin(user)) {
+		if !ok || (m.UserID != user && !h.auth.IsAdmin(user)) {
 			return nil, struct{}{}, fmt.Errorf("memory %s not found", in.ID)
 		}
 		if _, err := e.Delete(in.ID); err != nil {

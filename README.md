@@ -11,7 +11,7 @@ NAS 共享全局记忆服务：多 PC、多 AI 客户端（CodeBuddy / WorkBuddy
 - **双协议接入**：
   - REST `/api/v1/*`（gin）
   - MCP Streamable HTTP `/mcp`（官方 go-sdk v1.8，同时服务 2026-07-28 无会话与 2025-11-25 会话协议）
-- **认证与隔离**：Bearer token → user 命名空间，用户间记忆严格隔离；admin 可全局视图
+- **认证与隔离**：Bearer token → user 命名空间，用户间记忆严格隔离；管理员（`auth.admin_user`，默认 `admin`）可全局视图
 - **记忆模型**：semantic（事实/偏好）/ episodic（事件/进展）/ procedural（操作模式）三类型 + importance 评分 + 时间衰减 + Top-K 检索
 
 ## 快速开始
@@ -21,9 +21,19 @@ NAS 共享全局记忆服务：多 PC、多 AI 客户端（CodeBuddy / WorkBuddy
 ```bash
 cp configs/config.example.yaml configs/config.yaml
 cp configs/tokens.example.json configs/tokens.json
-# 修改 tokens.json：{"<你的token>": "<用户名>", "<管理token>": "admin"}
+# 修改 tokens.json：{"<你的token>": "<用户名>", "<管理token>": "<admin_user>"}
 go build -o gam ./cmd/server
 ./gam -config configs/config.yaml
+```
+
+管理员用户名由 `config.yaml` 的 `auth.admin_user` 决定（默认 `admin`），
+把 `tokens.json` 里某个 token 映射成该用户名即可获得全局视图与运维权限：
+
+```yaml
+auth:
+  enabled: true
+  tokens_file: "./configs/tokens.json"
+  admin_user: "edwin"   # 该用户名的 token 拥有 admin 特权
 ```
 
 ### NAS 部署（一键二进制部署，主方式）

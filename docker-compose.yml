@@ -38,6 +38,9 @@ services:
 
     environment:
       TZ: Asia/Shanghai
+      # 管理员用户名（拥有全局视图与运维权限），改这里即可换成你自己的名字。
+      # 仅在首次启动生成 config.yaml / tokens.json 时生效。
+      ADMIN_USER: admin
       # 对齐宿主机用户，避免容器以固定 UID 写入后宿主机无法管理挂载目录。
       # NAS 上常见为 1000；可用 `id -u` 查询，或用 0 以 root 运行。
       PUID: 1000

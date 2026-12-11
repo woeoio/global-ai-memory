@@ -29,6 +29,8 @@ type AuthConfig struct {
 	Enabled bool `yaml:"enabled"`
 	// TokensFile token→user 映射文件（JSON）
 	TokensFile string `yaml:"tokens_file"`
+	// AdminUser 拥有全局视图与运维权限的用户名，默认 admin
+	AdminUser string `yaml:"admin_user"`
 }
 
 type PersistenceConfig struct {
@@ -65,7 +67,7 @@ type DashboardConfig struct {
 func Default() *Config {
 	return &Config{
 		Server: ServerConfig{Addr: ":8900", DataDir: "./data"},
-		Auth:   AuthConfig{Enabled: true, TokensFile: "./configs/tokens.json"},
+		Auth:   AuthConfig{Enabled: true, TokensFile: "./configs/tokens.json", AdminUser: "admin"},
 		Persistence: PersistenceConfig{
 			FSync:               "always",
 			FSyncIntervalMs:     1000,
@@ -98,6 +100,9 @@ func Load(path string) (*Config, error) {
 func (c *Config) normalize() {
 	if c.Server.Addr == "" {
 		c.Server.Addr = ":8900"
+	}
+	if c.Auth.AdminUser == "" {
+		c.Auth.AdminUser = "admin"
 	}
 	if c.Server.DataDir == "" {
 		c.Server.DataDir = "./data"
