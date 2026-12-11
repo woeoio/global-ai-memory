@@ -39,7 +39,27 @@ deploy\deploy-nas.bat
 - NAS 端数据在 `/volume2/docker/global-ai-memory/data/`，备份该目录即备份全部记忆
 - 服务地址：`http://192.168.168.2:8900`
 
-备选：源码构建（deploy/Dockerfile 多阶段构建 + docker-compose.yml，无本地 Go 环境时使用）。
+### NAS 部署（Docker Compose，克隆即跑）
+
+无需本地 Go / Node 环境，镜像内自动完成前端与后端构建：
+
+```bash
+git clone https://gitcode.com/woeoio/global-ai-memory.git
+cd global-ai-memory
+docker compose up -d
+```
+
+首次启动会自动生成 `configs/config.yaml` 与随机 token，并打印到日志：
+
+```bash
+docker compose logs global-ai-memory | grep -A6 "已生成访问 token"
+# 或
+docker compose exec global-ai-memory cat /app/configs/tokens.json
+```
+
+- 数据目录 `./data`（WAL + snapshot），备份该目录即备份全部记忆
+- `./configs` 持久化配置与 token，容器重建后客户端无需重新配置
+- 服务地址：`http://<NAS_IP>:8900`，Dashboard 在 `/dashboard`
 
 ### 客户端接入（每台 PC）
 

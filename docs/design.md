@@ -208,25 +208,35 @@ global-ai-memory/
 │       └── mcp.go              # MCP server（go-sdk Streamable HTTP）
 ├── configs/config.example.yaml
 ├── configs/tokens.example.json
-├── deploy/Dockerfile           # 多阶段构建 → scratch/alpine
-├── deploy/docker-compose.yml
+├── deploy/Dockerfile           # 多阶段构建 → alpine
+├── deploy/docker-entrypoint.sh # 首次生成配置/token + 修正卷权限 + 降权启动
+├── docker-compose.yml          # 根目录一键部署
 ├── docs/design.md              # 本文档
 └── README.md
 ```
 
 ## 8. 部署（NAS Docker）
 
+```bash
+git clone https://gitcode.com/woeoio/global-ai-memory.git
+cd global-ai-memory
+docker compose up -d
+```
+
 ```yaml
 # docker-compose.yml 核心片断
 services:
   global-ai-memory:
-    image: global-ai-memory:latest
+    build: { context: ., dockerfile: deploy/Dockerfile }
     ports: ["8900:8900"]
     volumes:
       - ./data:/app/data       # 持久化卷（WAL + snapshot）
-      - ./configs:/app/configs:ro
+      - ./logs:/app/logs
+      - ./configs:/app/configs # 配置与 token，重建不易失
     restart: unless-stopped
 ```
+
+首次启动由 `docker-entrypoint.sh` 自动生成 `config.yaml` 与随机 token 并打印到日志。
 
 客户端接入（每台 PC 的 mcp.json）：
 

@@ -1,7 +1,11 @@
 .git
 .gitignore
+.github
 data/
 logs/
-deploy/
 docs/
 *.md
+web/node_modules/
+web/dist/
+deploy/data/
+deploy/logs/

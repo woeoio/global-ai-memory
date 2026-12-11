@@ -1,0 +1,57 @@
+# global-ai-memory — NAS 一键部署
+#
+#   git clone <repo> && cd global-ai-memory
+#   docker compose up -d
+#
+# 首次启动会自动生成 config.yaml 与随机 token，并把 token 打印到容器日志：
+#   docker compose logs global-ai-memory | grep -A6 "已生成访问 token"
+# 或直接查看：
+#   docker compose exec global-ai-memory cat /app/configs/tokens.json
+#
+# 数据持久化：./data 挂载到 /app/data（WAL + snapshot），备份该目录即备份全部记忆。
+
+services:
+  global-ai-memory:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    image: global-ai-memory:local
+    container_name: global-ai-memory
+
+    ports:
+      # 左侧为宿主机端口，如需改端口只改这里（如 "8901:8900"）
+      - "8900:8900"
+
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      # 配置与 token 持久化：容器重建后 token 不变，客户端无需重新配置
+      - ./configs:/app/configs
+
+    environment:
+      TZ: Asia/Shanghai
+      # 对齐宿主机用户，避免容器以固定 UID 写入后宿主机无法管理挂载目录。
+      # NAS 上常见为 1000；可用 `id -u` 查询，或用 0 以 root 运行。
+      PUID: 1000
+      PGID: 1000
+
+    restart: unless-stopped
+
+    # NAS 上限制资源，避免影响其他服务（按机器内存调整）
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8900/api/v1/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
