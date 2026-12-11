@@ -27,21 +27,23 @@
     <div class="cards">
       <div class="card" v-if="loading">加载中…</div>
       <div class="card empty" v-else-if="!pagedList.length">无匹配记忆</div>
-      <div class="card" v-else v-for="m in pagedList" :key="m.id" @click="openEdit(m)">
-        <div class="card-top">
-          <span class="type" :class="m.type">{{ typeLabel[m.type] || m.type }}</span>
-          <span class="dim">{{ fmtTime(m.updated_at) }} · {{ m.user_id }}</span>
+      <template v-else>
+        <div class="card" v-for="m in pagedList" :key="m.id" @click="openEdit(m)">
+          <div class="card-top">
+            <span class="type" :class="m.type">{{ typeLabel[m.type] || m.type }}</span>
+            <span class="dim">{{ fmtTime(m.updated_at) }} · {{ m.user_id }}</span>
+          </div>
+          <div class="c-content">{{ m.content }}</div>
+          <div class="c-tags"><span v-for="t in m.tags.slice(0, 4)" :key="t" class="k">#{{ t }}</span><span v-if="m.tags.length > 4" class="k">+{{ m.tags.length - 4 }}</span></div>
+          <div class="c-foot">
+            <div class="imp"><div class="bar" :style="{ width: (m.importance * 100) + '%' }"></div></div>
+            <span class="dim imp-n">{{ m.importance.toFixed(2) }}</span>
+            <div class="spacer"></div>
+            <button class="mini" @click.stop="openEdit(m)">编辑</button>
+            <button class="mini danger" @click.stop="remove(m)">删除</button>
+          </div>
         </div>
-        <div class="c-content">{{ m.content }}</div>
-        <div class="c-tags"><span v-for="t in m.tags.slice(0, 4)" :key="t" class="k">#{{ t }}</span><span v-if="m.tags.length > 4" class="k">+{{ m.tags.length - 4 }}</span></div>
-        <div class="c-foot">
-          <div class="imp"><div class="bar" :style="{ width: (m.importance * 100) + '%' }"></div></div>
-          <span class="dim imp-n">{{ m.importance.toFixed(2) }}</span>
-          <div class="spacer"></div>
-          <button class="mini" @click.stop="openEdit(m)">编辑</button>
-          <button class="mini danger" @click.stop="remove(m)">删除</button>
-        </div>
-      </div>
+      </template>
     </div>
 
     <div class="table-wrap">
@@ -61,22 +63,24 @@
         <tbody>
           <tr v-if="loading"><td colspan="8" class="empty">加载中…</td></tr>
           <tr v-else-if="!pagedList.length"><td colspan="8" class="empty">无匹配记忆</td></tr>
-          <tr v-else v-for="m in pagedList" :key="m.id">
-            <td class="dim">{{ fmtTime(m.updated_at) }}</td>
-            <td><span class="type" :class="m.type">{{ typeLabel[m.type] || m.type }}</span></td>
-            <td class="dim">{{ m.user_id }}</td>
-            <td class="content" :title="m.content">{{ m.content }}</td>
-            <td class="tags"><span v-for="t in m.tags" :key="t" class="k">#{{ t }}</span></td>
-            <td>
-              <div class="imp"><div class="bar" :style="{ width: (m.importance * 100) + '%' }"></div></div>
-              <span class="dim imp-n">{{ m.importance.toFixed(2) }}</span>
-            </td>
-            <td class="dim">{{ m.access_count }}</td>
-            <td class="ops">
-              <button class="mini" @click="openEdit(m)">编辑</button>
-              <button class="mini danger" @click="remove(m)">删除</button>
-            </td>
-          </tr>
+          <template v-else>
+            <tr v-for="m in pagedList" :key="m.id">
+              <td class="dim">{{ fmtTime(m.updated_at) }}</td>
+              <td><span class="type" :class="m.type">{{ typeLabel[m.type] || m.type }}</span></td>
+              <td class="dim">{{ m.user_id }}</td>
+              <td class="content" :title="m.content">{{ m.content }}</td>
+              <td class="tags"><span v-for="t in m.tags" :key="t" class="k">#{{ t }}</span></td>
+              <td>
+                <div class="imp"><div class="bar" :style="{ width: (m.importance * 100) + '%' }"></div></div>
+                <span class="dim imp-n">{{ m.importance.toFixed(2) }}</span>
+              </td>
+              <td class="dim">{{ m.access_count }}</td>
+              <td class="ops">
+                <button class="mini" @click="openEdit(m)">编辑</button>
+                <button class="mini danger" @click="remove(m)">删除</button>
+              </td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </div>
