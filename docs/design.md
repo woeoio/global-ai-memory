@@ -217,8 +217,10 @@ global-ai-memory/
 
 ## 8. 部署（NAS Docker）
 
+镜像通过 GitHub Actions 构建并推送到 GHCR，支持多架构（linux/amd64、linux/arm64）：
+
 ```bash
-git clone https://gitcode.com/woeoio/global-ai-memory.git
+git clone https://github.com/woeoio/global-ai-memory.git
 cd global-ai-memory
 docker compose up -d
 ```
@@ -227,7 +229,7 @@ docker compose up -d
 # docker-compose.yml 核心片断
 services:
   global-ai-memory:
-    build: { context: ., dockerfile: deploy/Dockerfile }
+    image: ghcr.io/woeoio/global-ai-memory:latest
     ports: ["8900:8900"]
     volumes:
       - ./data:/app/data       # 持久化卷（WAL + snapshot）
@@ -235,6 +237,8 @@ services:
       - ./configs:/app/configs # 配置与 token，重建不易失
     restart: unless-stopped
 ```
+
+镜像标签策略：`main` 分支 → `latest`，Git tag `v*` → `1.2.3` / `1.2`，PR → `pr-<n>`。
 
 首次启动由 `docker-entrypoint.sh` 自动生成 `config.yaml` 与随机 token 并打印到日志。
 

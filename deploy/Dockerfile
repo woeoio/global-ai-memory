@@ -5,7 +5,8 @@
 #   web/embed.go:9:12: pattern all:dist: no matching files found
 
 # ---- 前端构建阶段 ----
-FROM node:22-alpine AS web
+# 固定跑在构建机原生平台（amd64），避免多架构构建时前端在 QEMU 模拟下重复执行
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /src/web
 
 # 国内网络加速（按需删除）
@@ -20,13 +21,16 @@ COPY web/ ./
 RUN pnpm run build
 
 # ---- Go 构建阶段 ----
-FROM golang:1.25-alpine AS builder
+# 同样跑在原生平台，用 TARGETOS/TARGETARCH 交叉编译目标二进制
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
 
 ARG VERSION=1.1.5
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 WORKDIR /src
 
 # 国内网络加速（按需删除）
-ENV GOPROXY=https://goproxy.cn,direct CGO_ENABLED=0 GOOS=linux
+ENV GOPROXY=https://goproxy.cn,direct CGO_ENABLED=0
 
 COPY go.mod go.sum ./
 RUN go mod download
@@ -35,7 +39,8 @@ COPY . .
 # 覆盖为前端阶段刚构建出的产物，满足 go:embed 要求
 COPY --from=web /src/web/dist ./web/dist
 
-RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
     -o /out/global-ai-memory ./cmd/server
 
 # ---- 运行阶段 ----

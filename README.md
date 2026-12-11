@@ -41,12 +41,19 @@ deploy\deploy-nas.bat
 
 ### NAS 部署（Docker Compose，克隆即跑）
 
-无需本地 Go / Node 环境，镜像内自动完成前端与后端构建：
+镜像由 GitHub Actions 自动构建并推送到 GHCR（多架构 amd64 / arm64），
+部署端只需拉取，无需本地 Go / Node 环境：
 
 ```bash
-git clone https://gitcode.com/woeoio/global-ai-memory.git
+git clone https://github.com/woeoio/global-ai-memory.git
 cd global-ai-memory
 docker compose up -d
+```
+
+如需本地源码构建，注释 `docker-compose.yml` 中的 `image` 并放开 `build` 段，然后：
+
+```bash
+docker compose up -d --build
 ```
 
 首次启动会自动生成 `configs/config.yaml` 与随机 token，并打印到日志：

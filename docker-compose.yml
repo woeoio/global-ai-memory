@@ -3,6 +3,10 @@
 #   git clone <repo> && cd global-ai-memory
 #   docker compose up -d
 #
+# 默认直接拉取 GitHub Actions 构建好的多架构镜像（ghcr.io），无需本地构建。
+# 若想改为源码构建，注释掉 image，放开 build 段即可：
+#   docker compose up -d --build
+#
 # 首次启动会自动生成 config.yaml 与随机 token，并把 token 打印到容器日志：
 #   docker compose logs global-ai-memory | grep -A6 "已生成访问 token"
 # 或直接查看：
@@ -12,10 +16,14 @@
 
 services:
   global-ai-memory:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    image: global-ai-memory:local
+    # GHCR 公开镜像无需登录即可拉取；私有镜像需先 docker login ghcr.io
+    image: ghcr.io/woeoio/global-ai-memory:latest
+
+    # 源码构建（可选）：需要本地构建时放开以下两行并注释掉上面的 image
+    # build:
+    #   context: .
+    #   dockerfile: deploy/Dockerfile
+
     container_name: global-ai-memory
 
     ports:
