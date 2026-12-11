@@ -24,6 +24,8 @@ deploy/logs/
 # 前端
 web/node_modules/
 web/dist/
+web/.env.local
+web/.env.*.local
 
 # AI 工具本地产物
 .playwright-cli/
