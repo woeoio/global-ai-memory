@@ -348,4 +348,37 @@ watch(keyword, () => nextTick(buildGraph))
 }
 .fade-enter-active, .fade-leave-active { transition: opacity .18s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ===== 手机布局 ===== */
+@media (max-width: 768px) {
+  .toolbar { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  .hint { font-size: 11px; line-height: 1.5; }
+  .tools { margin-left: 0; gap: 10px; }
+  .kw { flex: 1; min-width: 0; width: auto; }
+  .toggle { white-space: nowrap; }
+  .tools button { white-space: nowrap; }
+
+  .legend { left: 10px; bottom: 10px; gap: 10px; font-size: 11px; }
+
+  /* 详情面板 → 底部弹出卡片 */
+  .detail {
+    right: 0;
+    left: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-height: 55vh;
+    border-radius: 14px 14px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, .55);
+    animation: slide-up .22s ease-out;
+  }
+  .close { top: 8px; right: 8px; padding: 6px 10px; font-size: 16px; }
+  .d-content { font-size: 14px; }
+  .d-meta { flex-wrap: wrap; gap: 8px 14px; }
+}
+@keyframes slide-up { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 </style>

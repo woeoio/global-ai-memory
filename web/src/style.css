@@ -21,6 +21,14 @@ body {
   color: var(--text);
   font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 14px;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 移动端：禁止整页横向滚动，允许输入框自身缩放字号避免 iOS 聚焦放大 */
+@media (max-width: 768px) {
+  body { font-size: 13px; }
+  input, select, textarea { font-size: 16px; }
+  input, textarea { min-width: 0; }
 }
 
 .app { display: flex; flex-direction: column; height: 100%; }

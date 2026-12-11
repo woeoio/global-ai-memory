@@ -1,21 +1,23 @@
 <template>
   <div class="app">
     <header class="topbar">
-      <div class="brand">
-        <span class="logo"></span>
-        global-ai-memory
-        <span class="ver">v1.1.4</span>
+      <div class="bar-row main-row">
+        <div class="brand">
+          <span class="logo"></span>
+          global-ai-memory
+          <span class="ver">v1.1.4</span>
+        </div>
+        <nav class="nav">
+          <router-link to="/">星图</router-link>
+          <router-link to="/manage">管理</router-link>
+        </nav>
       </div>
-      <nav class="nav">
-        <router-link to="/">记忆星图</router-link>
-        <router-link to="/manage">记忆管理</router-link>
-      </nav>
-      <div class="stats" v-if="stats">
+      <div class="bar-row stats" v-if="stats">
         <span class="chip" title="记忆总数"><b>{{ stats.total }}</b> 条记忆</span>
         <span class="chip c-sem" title="语义/事实">语义 {{ stats.by_type.semantic || 0 }}</span>
         <span class="chip c-epi" title="事件/进展">事件 {{ stats.by_type.episodic || 0 }}</span>
         <span class="chip c-pro" title="过程/方法">过程 {{ stats.by_type.procedural || 0 }}</span>
-        <span class="chip" title="倒排索引词数">{{ stats.index_terms }} 索引词</span>
+        <span class="chip hide-sm" title="倒排索引词数">{{ stats.index_terms }} 索引词</span>
       </div>
     </header>
     <main>
@@ -89,4 +91,24 @@ onUnmounted(() => {
 .c-sem { border-color: rgba(91, 143, 249, .45); }
 .c-epi { border-color: rgba(90, 216, 166, .45); }
 .c-pro { border-color: rgba(154, 123, 220, .45); }
+
+/* 手机布局：顶栏折两行，品牌+导航一行，统计一行 */
+@media (max-width: 768px) {
+  .topbar { height: auto; flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+  .bar-row { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }
+  .main-row { height: 46px; }
+  .brand { font-size: 14px; }
+  .brand .ver { display: none; }
+  .nav a { padding: 7px 12px; font-size: 13px; }
+  .stats {
+    margin-left: 0;
+    padding: 0 14px 8px;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .stats::-webkit-scrollbar { display: none; }
+  .chip { padding: 2px 8px; flex-shrink: 0; }
+  .hide-sm { display: none; }
+}
 </style>

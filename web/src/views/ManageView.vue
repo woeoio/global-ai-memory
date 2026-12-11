@@ -15,10 +15,33 @@
       <input v-model.trim="fTag" placeholder="标签过滤…" @input="page = 1" />
       <span class="count" v-if="filtered.length">{{ filtered.length }} 条 / {{ totalPages }} 页</span>
       <div class="spacer"></div>
-      <button @click="openQueryStats">检索质量</button>
-      <button @click="genIndex">锚点索引</button>
-      <button @click="snapshot" :disabled="snapping">{{ snapping ? '快照中…' : '落盘快照' }}</button>
-      <button class="primary" @click="openCreate">＋ 新增记忆</button>
+      <div class="actions">
+        <button @click="openQueryStats">检索质量</button>
+        <button @click="genIndex">锚点索引</button>
+        <button @click="snapshot" :disabled="snapping">{{ snapping ? '快照中…' : '落盘快照' }}</button>
+        <button class="primary" @click="openCreate">＋ 新增</button>
+      </div>
+    </div>
+
+    <!-- 手机卡片列表（<768px） -->
+    <div class="cards">
+      <div class="card" v-if="loading">加载中…</div>
+      <div class="card empty" v-else-if="!pagedList.length">无匹配记忆</div>
+      <div class="card" v-else v-for="m in pagedList" :key="m.id" @click="openEdit(m)">
+        <div class="card-top">
+          <span class="type" :class="m.type">{{ typeLabel[m.type] || m.type }}</span>
+          <span class="dim">{{ fmtTime(m.updated_at) }} · {{ m.user_id }}</span>
+        </div>
+        <div class="c-content">{{ m.content }}</div>
+        <div class="c-tags"><span v-for="t in m.tags.slice(0, 4)" :key="t" class="k">#{{ t }}</span><span v-if="m.tags.length > 4" class="k">+{{ m.tags.length - 4 }}</span></div>
+        <div class="c-foot">
+          <div class="imp"><div class="bar" :style="{ width: (m.importance * 100) + '%' }"></div></div>
+          <span class="dim imp-n">{{ m.importance.toFixed(2) }}</span>
+          <div class="spacer"></div>
+          <button class="mini" @click.stop="openEdit(m)">编辑</button>
+          <button class="mini danger" @click.stop="remove(m)">删除</button>
+        </div>
+      </div>
     </div>
 
     <div class="table-wrap">
@@ -430,6 +453,52 @@ button.mini { padding: 3px 10px; font-size: 12px; margin-right: 4px; }
 .row3 input[type=range] { padding: 0; accent-color: var(--accent); }
 .foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 .err { color: var(--red); font-size: 12px; }
+
+/* 手机卡片样式 */
+.cards { display: none; }
+
+/* ===== 手机布局 ===== */
+@media (max-width: 768px) {
+  .filter-bar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .f-q { flex: 1 1 100%; width: auto; }
+  .filter-bar select, .filter-bar > input:not(.f-q) { flex: 1; min-width: 0; width: auto; }
+  .count { width: 100%; order: 5; }
+  .actions { display: flex; gap: 8px; width: 100%; order: 6; flex-wrap: wrap; }
+  .actions button { flex: 1; white-space: nowrap; padding: 7px 10px; }
+  .actions .primary { flex: 1.4; }
+
+  /* 表格 → 卡片 */
+  .table-wrap { display: none; }
+  .cards { display: flex; flex-direction: column; flex: 1; overflow-y: auto; min-height: 0; padding: 10px 12px; gap: 10px; }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left-width: 3px;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; }
+  .c-content { font-size: 13px; line-height: 1.55; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .c-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .c-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .c-foot .imp { flex-shrink: 0; }
+  .c-foot .spacer { flex: 1; }
+
+  /* 对话框 → 全屏底部滑入 */
+  .mask { align-items: flex-end; }
+  .dialog, .qs-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    animation: slide-up .22s ease-out;
+  }
+  .row3 { grid-template-columns: 1fr; }
+  .row { flex-direction: column; }
+}
+@keyframes slide-up { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 .ok { color: var(--green); font-size: 12px; }
 .index-dialog { width: 680px; }
 .index-tip { color: var(--text-dim); font-size: 12px; line-height: 1.6; margin-bottom: 12px; }
