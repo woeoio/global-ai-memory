@@ -17,16 +17,16 @@ import (
 // Engine 完全内存记忆引擎：内存为权威状态，WAL+Snapshot 保证崩溃安全。
 // 读路径只碰内存；写路径 WAL 先行。
 type Engine struct {
-	mu        sync.RWMutex
-	mems      map[string]*model.Memory            // id -> memory
-	byUser    map[string]map[string]struct{}      // user -> id set
-	index     map[string]map[string]struct{}      // token -> id set（倒排）
+	mu     sync.RWMutex
+	mems   map[string]*model.Memory       // id -> memory
+	byUser map[string]map[string]struct{} // user -> id set
+	index  map[string]map[string]struct{} // token -> id set（倒排）
 
-	qlog      *QueryLog                            // 查询结果日志（命中率统计）
+	qlog *QueryLog // 查询结果日志（命中率统计）
 
-	wal       *WAL
-	walCount  int
-	lastSnap  time.Time
+	wal      *WAL
+	walCount int
+	lastSnap time.Time
 
 	dataDir   string
 	fsyncMode string
@@ -274,6 +274,69 @@ func (e *Engine) Upsert(m *model.Memory) error {
 		}
 	}
 	return nil
+}
+
+// UpdatePatch 原地更新时允许改动的字段。nil 表示"不修改该字段"，
+// 用指针区分「未提供」与「显式置零/清空」，实现真正的部分更新（PATCH 语义）。
+type UpdatePatch struct {
+	Content    *string
+	Type       *string
+	Scope      *string
+	Tags       *[]string
+	Importance *float64
+	Source     *string
+}
+
+// Update 原地更新一条记忆：ID 保持不变，未提供的字段保留原值，
+// CreatedAt/UserID/AccessAt/AccessCount 等归属与统计字段一律不动，仅刷新 UpdatedAt。
+// 与 Upsert 的区别：Upsert 是整条覆盖（调用方必须传完整对象），Update 是部分更新，
+// 供 AI 客户端「改一条记忆的某几个字段」而不丢失其余字段。
+// 复用 OpUpsert 写 WAL（同 ID 覆盖即更新），恢复/快照逻辑无需改动，完全向后兼容。
+func (e *Engine) Update(id string, p UpdatePatch) (model.Memory, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	old, ok := e.mems[id]
+	if !ok {
+		return model.Memory{}, ErrNotFound
+	}
+	m := *old // 拷贝；下面按需覆盖字段
+
+	if p.Content != nil {
+		m.Content = *p.Content
+	}
+	if p.Type != nil {
+		m.Type = *p.Type
+	}
+	if p.Scope != nil {
+		m.Scope = *p.Scope
+	}
+	if p.Tags != nil {
+		m.Tags = append([]string(nil), (*p.Tags)...) // 复制，避免共享底层数组
+	}
+	if p.Importance != nil {
+		m.Importance = *p.Importance
+	}
+	if p.Source != nil {
+		m.Source = *p.Source
+	}
+	// 归属/统计字段强制保留旧值，杜绝调用方误改
+	m.ID = old.ID
+	m.UserID = old.UserID
+	m.CreatedAt = old.CreatedAt
+	m.AccessAt = old.AccessAt
+	m.AccessCount = old.AccessCount
+	m.UpdatedAt = time.Now().UTC()
+
+	if err := m.Validate(); err != nil {
+		return model.Memory{}, err
+	}
+	if err := e.wal.Append(walRecord{Op: OpUpsert, Mem: &m}); err != nil {
+		return model.Memory{}, fmt.Errorf("wal append: %w", err)
+	}
+	e.applyToMemory(m) // 重建倒排索引（内容/标签可能变了）
+	e.walCount++
+	return m, nil
 }
 
 // Delete 按 ID 删除，返回是否删除成功。

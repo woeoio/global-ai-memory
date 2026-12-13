@@ -110,6 +110,22 @@ type deleteIn struct {
 	ID string `json:"id" jsonschema:"记忆 ID（ULID）"`
 }
 
+// updateIn memory_update 的入参：指针字段表示"未提供则不修改该字段"，
+// 从而支持部分更新（如只改 content、只改 importance），其余字段保留原值。
+// 显式置零（importance=0）/清空（tags=[]）也能正确表达。
+type updateIn struct {
+	ID         string    `json:"id" jsonschema:"要更新的记忆 ID（ULID），必填"`
+	Content    *string   `json:"content,omitempty" jsonschema:"新正文；不传则保留原正文。传入时须完整自包含"`
+	Type       *string   `json:"type,omitempty" jsonschema:"类型：semantic | episodic | procedural；不传保留原值"`
+	Scope      *string   `json:"scope,omitempty" jsonschema:"命名空间 global | project:<名称> | agent:<名称>；不传保留原值"`
+	Tags       *[]string `json:"tags,omitempty" jsonschema:"新标签列表（覆盖原标签）；传空数组可清空标签"`
+	Importance *float64  `json:"importance,omitempty" jsonschema:"重要性 0.0~1.0；可显式传 0 清零"`
+	Source     *string   `json:"source,omitempty" jsonschema:"来源说明；传空字符串可清空"`
+}
+type updateOut struct {
+	ID string `json:"id"`
+}
+
 type listIn struct {
 	Type  string `json:"type,omitempty" jsonschema:"按类型过滤"`
 	Limit int    `json:"limit,omitempty" jsonschema:"返回条数，默认 50"`
@@ -167,6 +183,31 @@ func (h *MCPHandler) registerTools(s *mcp.Server, user string) {
 			return nil, saveOut{}, fmt.Errorf("save failed: %w", err)
 		}
 		return textResult(m.ID), saveOut{ID: m.ID}, nil
+	})
+
+	// memory_update：原地更新一条已有记忆（ID 不变），只改传入的字段，其余保留。
+	// 这是「原地更新」能力：AI 改活模板/修正笔误/调整重要性时用它，
+	// 不会再产生「save 新建一条 + delete 旧的 + 切指针」的冗余链路。
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "memory_update",
+		Description: "原地更新（修改）一条已存在的记忆：ID 保持不变，只改你传入的字段，未传字段与创建时间/访问统计一律保留。" +
+			"当只需要改一条记忆的部分内容（如修正笔误、更新活模板、调整重要性/标签）时必须用本工具，" +
+			"不要用 memory_save 另建一条再删除——那样会产生重复条目且丢失原 ID。\n" +
+			"id 必填；content/type/scope/tags/importance/source 均为可选，只传要改的字段。" +
+			"典型用法：维护「活模板/规范类」记忆时先 memory_get(id) 读全文，改好后只回传变化的字段。",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, updateOut, error) {
+		old, ok := e.Get(in.ID)
+		if !ok || (old.UserID != user && !h.auth.IsAdmin(user)) {
+			return nil, updateOut{}, fmt.Errorf("memory %s not found", in.ID)
+		}
+		updated, err := e.Update(in.ID, engine.UpdatePatch{
+			Content: in.Content, Type: in.Type, Scope: in.Scope,
+			Tags: in.Tags, Importance: in.Importance, Source: in.Source,
+		})
+		if err != nil {
+			return nil, updateOut{}, fmt.Errorf("update failed: %w", err)
+		}
+		return textResult("updated: " + updated.ID), updateOut{ID: updated.ID}, nil
 	})
 
 	// memory_search

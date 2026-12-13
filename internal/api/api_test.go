@@ -131,6 +131,28 @@ func TestRESTFlow(t *testing.T) {
 		t.Fatalf("admin read = %d, want 200", resp.StatusCode)
 	}
 
+	// PATCH 原地更新：只改 importance，content 保留
+	resp, body = httpDo(t, "PATCH", base+"/api/v1/memories/"+id, "tok-a",
+		map[string]any{"importance": 0.99})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch = %d: %s", resp.StatusCode, body)
+	}
+	var patched map[string]any
+	json.Unmarshal([]byte(body), &patched)
+	if patched["id"] != id || patched["content"] != "喜欢简洁直接的交流" {
+		t.Fatalf("patch lost fields: %s", body)
+	}
+	if patched["importance"] != 0.99 {
+		t.Fatalf("patch importance not applied: %s", body)
+	}
+
+	// bob 不能 PATCH alice 的记忆
+	resp, _ = httpDo(t, "PATCH", base+"/api/v1/memories/"+id, "tok-b",
+		map[string]any{"content": "hacked"})
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("bob patch alice = %d, want 403", resp.StatusCode)
+	}
+
 	// 删除
 	resp, _ = httpDo(t, "DELETE", base+"/api/v1/memories/"+id, "tok-a", nil)
 	if resp.StatusCode != http.StatusOK {
@@ -192,7 +214,7 @@ func TestMCPFlow(t *testing.T) {
 	for _, tl := range toolsResp.Result.Tools {
 		names[tl.Name] = true
 	}
-	for _, want := range []string{"memory_save", "memory_search", "memory_get", "memory_delete", "memory_list", "memory_index", "memory_stats"} {
+	for _, want := range []string{"memory_save", "memory_update", "memory_search", "memory_get", "memory_delete", "memory_list", "memory_index", "memory_stats"} {
 		if !names[want] {
 			t.Errorf("tool %s missing in %v", want, names)
 		}
@@ -213,6 +235,43 @@ func TestMCPFlow(t *testing.T) {
 	})
 	if resp.StatusCode != 200 || !strings.Contains(body, `"id"`) {
 		t.Fatalf("memory_save failed: %d %s", resp.StatusCode, body)
+	}
+	var savedOut struct {
+		Result struct {
+			StructuredContent struct {
+				ID string `json:"id"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal([]byte(body), &savedOut)
+	savedID := savedOut.Result.StructuredContent.ID
+
+	// tools/call memory_update：原地改 content，验证 ID 不变
+	if savedID != "" {
+		resp, body = httpDo(t, "POST", base, "tok-a", map[string]any{
+			"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+			"params": map[string]any{
+				"name": "memory_update",
+				"arguments": map[string]any{
+					"id":      savedID,
+					"content": "测试环境使用 goproxy.cn 拉依赖（已更新）",
+				},
+			},
+		})
+		if resp.StatusCode != 200 || !strings.Contains(body, "updated:") {
+			t.Fatalf("memory_update failed: %d %s", resp.StatusCode, body)
+		}
+		// 用 memory_get 验证原地更新生效（同 ID、内容已变）
+		resp, body = httpDo(t, "POST", base, "tok-a", map[string]any{
+			"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+			"params": map[string]any{
+				"name":      "memory_get",
+				"arguments": map[string]any{"id": savedID},
+			},
+		})
+		if resp.StatusCode != 200 || !strings.Contains(body, "已更新") {
+			t.Fatalf("memory_get after update failed: %d %s", resp.StatusCode, body)
+		}
 	}
 
 	// tools/call memory_search

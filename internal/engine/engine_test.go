@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,6 +73,78 @@ func TestWALRoundtrip(t *testing.T) {
 	got, ok := e2.Get(m1.ID)
 	if !ok || got.Content != "用户偏好简洁直接的技术交流（更新）" {
 		t.Fatalf("updated memory not recovered correctly: %+v", got)
+	}
+}
+
+// TestUpdateInPlace 原地更新：ID/归属/创建信息不变，只改传入字段，未传字段保留。
+func TestUpdateInPlace(t *testing.T) {
+	dir := t.TempDir()
+	e := newTestEngine(t, dir)
+	m := mustUpsert(t, e, "原始正文 苹果香蕉", model.TypeSemantic, "woei", 0.5, "oldtag", "keep")
+	created := m.CreatedAt
+
+	// 只改 content 与 importance；type/scope/tags/source 均未传 → 应保留
+	newContent := "更新后的正文 葡萄西瓜"
+	newImp := 0.9
+	got, err := e.Update(m.ID, UpdatePatch{Content: &newContent, Importance: &newImp})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got.ID != m.ID {
+		t.Errorf("ID changed: %s -> %s", m.ID, got.ID)
+	}
+	if got.Content != newContent || got.Importance != newImp {
+		t.Errorf("patch not applied: %+v", got)
+	}
+	if got.Type != model.TypeSemantic || got.Scope != "global" {
+		t.Errorf("unprovided type/scope lost: %+v", got)
+	}
+	if len(got.Tags) != 2 || got.Tags[0] != "oldtag" || got.Tags[1] != "keep" {
+		t.Errorf("unprovided tags lost: %+v", got.Tags)
+	}
+	if !got.CreatedAt.Equal(created) {
+		t.Errorf("created_at changed: %v -> %v", created, got.CreatedAt)
+	}
+	if got.UserID != "woei" {
+		t.Errorf("user_id changed: %s", got.UserID)
+	}
+
+	// 倒排索引重建：旧词不再命中，新词命中（用完全不重叠的 CJK 词避免 bigram 重叠干扰）
+	if res := e.Search(SearchQuery{UserID: "woei", Query: "苹果香蕉"}); len(res) != 0 {
+		t.Errorf("old content still indexed: %+v", res)
+	}
+	if res := e.Search(SearchQuery{UserID: "woei", Query: "葡萄西瓜"}); len(res) != 1 || res[0].ID != m.ID {
+		t.Errorf("new content not indexed: %+v", res)
+	}
+
+	// 显式清空 tags / 置零 importance（指针区分零值）
+	emptyTags := []string{}
+	zeroImp := 0.0
+	got2, err := e.Update(m.ID, UpdatePatch{Tags: &emptyTags, Importance: &zeroImp})
+	if err != nil {
+		t.Fatalf("Update clear: %v", err)
+	}
+	if len(got2.Tags) != 0 || got2.Importance != 0 {
+		t.Errorf("explicit zero/empty not applied: %+v", got2)
+	}
+
+	// 不存在 ID → ErrNotFound
+	if _, err := e.Update("no-such-id", UpdatePatch{Content: &newContent}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Update missing = %v, want ErrNotFound", err)
+	}
+
+	// 关闭重开：原地更新结果应完整恢复
+	if err := e.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	e2 := newTestEngine(t, dir)
+	defer e2.Close()
+	restored, ok := e2.Get(m.ID)
+	if !ok || restored.Content != newContent || restored.Importance != 0 || len(restored.Tags) != 0 {
+		t.Fatalf("updated memory not recovered: %+v", restored)
+	}
+	if !restored.CreatedAt.Equal(created) {
+		t.Errorf("created_at changed after restart: %v", restored.CreatedAt)
 	}
 }
 

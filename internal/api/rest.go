@@ -37,6 +37,7 @@ func (s *Server) Router() *gin.Engine {
 	{
 		api.POST("/memories", s.createMemory)
 		api.GET("/memories/:id", s.getMemory)
+		api.PATCH("/memories/:id", s.updateMemory)
 		api.GET("/memories", s.listMemories)
 		api.DELETE("/memories/:id", s.deleteMemory)
 		api.POST("/search", s.search)
@@ -94,6 +95,44 @@ func (s *Server) getMemory(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, m)
+}
+
+// updateReq 部分更新请求：指针字段区分「未提供」与「显式置零/清空」。
+type updateReq struct {
+	Content    *string   `json:"content"`
+	Type       *string   `json:"type"`
+	Scope      *string   `json:"scope"`
+	Tags       *[]string `json:"tags"`
+	Importance *float64  `json:"importance"`
+	Source     *string   `json:"source"`
+}
+
+func (s *Server) updateMemory(c *gin.Context) {
+	id := c.Param("id")
+	m, ok := s.engine.Get(id)
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "memory not found"})
+		return
+	}
+	user := userOf(c)
+	if m.UserID != user && !s.auth.IsAdmin(user) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "not your memory"})
+		return
+	}
+	var req updateReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	updated, err := s.engine.Update(id, engine.UpdatePatch{
+		Content: req.Content, Type: req.Type, Scope: req.Scope,
+		Tags: req.Tags, Importance: req.Importance, Source: req.Source,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, updated)
 }
 
 func (s *Server) listMemories(c *gin.Context) {
