@@ -78,7 +78,9 @@
 
     <!-- 底部中间提示 -->
     <div class="hud-hint">
-      <span class="hint-key">拖拽</span> 旋转星云
+      <span class="hint-key">拖拽</span> 旋转大脑
+      <span class="hint-div">/</span>
+      <span class="hint-key">滚轮</span> 缩放漫游
       <span class="hint-div">/</span>
       <span class="hint-key">悬停</span> 查看神经元
       <span class="hint-div">/</span>
@@ -355,7 +357,7 @@ onUnmounted(() => {
   box-shadow: -20px 0 70px rgba(0, 0, 0, .6), -1px 0 30px rgba(40, 170, 255, .12);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
 }
-.drawer.wide { width: min(880px, 96vw); }
+.drawer.wide { width: 80vw; }
 .drawer-glow {
   position: absolute; left: -1px; top: 0; bottom: 0; width: 2px;
   background: linear-gradient(180deg, transparent, #35d0ff 30%, #b98cff 70%, transparent);

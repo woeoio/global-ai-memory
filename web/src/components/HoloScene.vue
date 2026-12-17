@@ -1,6 +1,7 @@
 <template>
   <div ref="host" class="holo" @pointermove="onPointerMove" @pointerdown="onPointerDown"
-       @pointerup="onPointerUp" @pointerleave="onPointerLeave" @click="onClick">
+       @pointerup="onPointerUp" @pointerleave="onPointerLeave" @click="onClick"
+       @wheel.prevent="onWheel">
     <!-- WebGL 画布由 three.js 注入 -->
     <div class="vignette"></div>
     <div class="scanline"></div>
@@ -60,6 +61,8 @@ let rotTarget = { x: 0, y: 0 }
 let rotCurrent = { x: 0, y: 0 }
 let parallax = { x: 0, y: 0 }
 let pointerPx = { x: 0, y: 0 }
+let camTarget = 120                    // 滚轮缩放的目标相机距离
+const CAM_MIN = 34, CAM_MAX = 240      // 最近可"钻进"脑腔，最远看全貌
 let resizeObs = null
 
 // ── 粒子云 vertex shader：用 time 做流动扰动 ──
@@ -714,9 +717,12 @@ function animate() {
   // 脑壳极缓慢独立漂移，制造皮层"蠕动"的生命感
   if (brainShell) brainShell.rotation.y = Math.sin(t * 0.15) * 0.03
 
-  // 相机视差
-  camera.position.x += (parallax.x * 6 - camera.position.x) * 0.04
-  camera.position.y += (parallax.y * 4 - camera.position.y) * 0.04
+  // 相机视差 + 滚轮缩放（距离平滑趋近，越近视差越明显 → 漫游感）
+  camera.position.z += (camTarget - camera.position.z) * 0.1
+  const zoomK = camTarget / 120                       // 1=默认，<1 放大，>1 拉远
+  const par = THREE.MathUtils.clamp(1 / zoomK, 0.55, 2.2)
+  camera.position.x += (parallax.x * 6 * par - camera.position.x) * 0.04
+  camera.position.y += (parallax.y * 4 * par - camera.position.y) * 0.04
   camera.lookAt(0, 0, 0)
 
   // 脉冲沿连线推进
@@ -810,6 +816,13 @@ function pick() {
       transform: `translate(${flipX ? '-100%' : '0'}, ${flipY ? '-100%' : '0'})`
     }
   }
+}
+
+function onWheel(e) {
+  // deltaMode: 0=像素 1=行 2=页，统一成像素量级再换算相机距离
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+  const d = e.deltaY * unit
+  camTarget = Math.max(CAM_MIN, Math.min(CAM_MAX, camTarget + d * 0.11))
 }
 
 function onPointerDown(e) {
