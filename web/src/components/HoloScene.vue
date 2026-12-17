@@ -42,17 +42,22 @@ const tip = ref(null)
 const tipStyle = ref({})
 const selectedId = ref(null)
 
-const TYPE_COLOR = { semantic: 0x35d0ff, episodic: 0xff9d5c, procedural: 0xb98cff }
+// 神经元统一为黄色系（三型仅色相微差，整体金黄），呼应钢铁侠"蓝色脑腔+金色神经活动"
+const TYPE_COLOR = { semantic: 0xffd54a, episodic: 0xffa94a, procedural: 0xffe07a }
 const TYPE_LABEL = { semantic: '语义记忆', episodic: '事件记忆', procedural: '过程记忆' }
-const TAG_COLOR = 0xffd36e
+const TAG_COLOR = 0xffe9a0
+const AXON_COLOR = 0xffc94a          // 神经元轴突（连线）主色
+const CURRENT_COLOR = [1.0, 0.93, 0.62]  // 脉冲电流：亮金白
 
 let renderer, scene, camera, clock, raf
 let brainShell, brainVeil, cerebellumPts, brainStemPts, cloudPoints, starPoints, nodePoints, linkLines, pulsePoints
+let flashGroup                     // 点击闪光特效组
 let brainGroup, networkGroup, cloudGroup
 let raycaster, pointer
 let disposables = []
 let nodeData = []          // 与 nodePoints 顶点一一对应
-let pulseState = []        // { a:Vector3, b:Vector3, t:number, speed:number }
+let pulseState = []        // { path:Vector3[], t:number, speed:number } —— 沿曲折轴突路径流动
+let flashes = []           // 点击闪光 { points, ring, t, life }
 let hoverIndex = -1
 let dragging = false
 let dragMoved = false
@@ -78,7 +83,7 @@ const cloudVert = `
   void main() {
     vColor = aColor;
     vec3 p = position;
-    float t = uTime * 0.12;
+    float t = uTime * 0.06;   // 降速50%：粒子流动更舒缓
     p.x += sin(t + aPhase) * aDrift;
     p.y += cos(t * 0.9 + aPhase * 1.7) * aDrift;
     p.z += sin(t * 0.7 + aPhase * 2.3) * aDrift * 0.6;
@@ -132,6 +137,47 @@ const nodeFrag = `
     vec3 col = mix(vColor, vec3(1.0), core * 0.28);
     float a = halo * 0.26 + core * (0.5 + vHi * 0.28);
     gl_FragColor = vec4(col, a);
+  }
+`
+
+// ── 点击闪光 shader：中心强闪 + 扩散冲击环 + 放射星芒 ──
+const flashVert = `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  attribute vec3 aColor;
+  attribute float aStart;     // 起始时间；<0 表示未激活
+  varying vec3 vColor;
+  varying float vLife;        // 0..1 生命进度，>1 表示隐藏
+  void main() {
+    float age = uTime - aStart;
+    vLife = aStart < 0.0 ? 2.0 : clamp(age / 0.72, 0.0, 1.0);
+    vColor = aColor;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float sz = mix(30.0, 96.0, vLife) * (1.0 - vLife * 0.25);
+    gl_PointSize = sz * uPixelRatio * (300.0 / -mv.z);
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const flashFrag = `
+  varying vec3 vColor;
+  varying float vLife;
+  void main() {
+    if (vLife > 1.0) discard;
+    vec2 c = gl_PointCoord - vec2(0.5);
+    float d = length(c) * 2.0;
+    if (d > 1.0) discard;
+    // 中心强闪（前 35% 生命期）
+    float core = smoothstep(0.42, 0.0, d) * (1.0 - smoothstep(0.0, 0.35, vLife));
+    // 扩散冲击环：半径随时间扩大
+    float ringR = mix(0.16, 0.9, vLife);
+    float ring = smoothstep(0.1, 0.0, abs(d - ringR)) * (1.0 - vLife);
+    // 放射星芒（十字/四向）
+    float ang = atan(c.y, c.x);
+    float spokes = pow(abs(cos(ang * 2.0)), 22.0) * smoothstep(0.95, 0.0, d)
+                   * (1.0 - smoothstep(0.0, 0.5, vLife));
+    float a = core + ring * 0.95 + spokes * 0.75;
+    vec3 col = mix(vColor, vec3(1.0), core * 0.7);
+    gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
   }
 `
 
@@ -282,6 +328,7 @@ function init() {
   buildClouds()
   buildNetwork(props.memories)
   buildPulses()
+  initFlashes()
 
   window.addEventListener('resize', onResize)
   if (window.ResizeObserver) {
@@ -499,14 +546,11 @@ function buildBrainVeil() {
 // ── 多彩云团（脑腔内部填充，钢铁侠全息云感）──
 function buildClouds() {
   if (cloudPoints) { cloudGroup.remove(cloudPoints); disposeObj(cloudPoints); cloudPoints = null }
-  // 各脑叶的主色云团，均在脑腔内部
+  // 脑腔云团收敛为 3 种冷蓝（钢铁侠蓝脑基调），去掉橙/紫/金/青绿，避免颜色过杂
   const lobes = [
-    { color: 0x1fd1ff, n: 720 },   // 冷青
-    { color: 0xff8a4c, n: 620 },   // 暖橙
-    { color: 0xb98cff, n: 640 },   // 紫
-    { color: 0xffd36e, n: 460 },   // 金
-    { color: 0x4d8dff, n: 560 },   // 蓝
-    { color: 0x2dd4bf, n: 480 }    // 青绿
+    { color: 0x1fbaff, n: 1080 },  // 主青蓝
+    { color: 0x3f7dff, n: 860 },   // 深蓝
+    { color: 0x63e0ff, n: 560 }    // 亮冰蓝（点缀）
   ]
   const pos = [], col = [], size = [], phase = [], drift = []
   const tmp = new THREE.Color()
@@ -516,11 +560,11 @@ function buildClouds() {
       const v = brainInterior(rand(0.5, 0.92))
       pos.push(v.x, v.y, v.z)
       tmp.setHex(lobe.color)
-      const lift = Math.random() < 0.16 ? rand(0.2, 0.5) : 0
+      const lift = Math.random() < 0.1 ? rand(0.15, 0.35) : 0
       col.push(Math.min(1, tmp.r + lift), Math.min(1, tmp.g + lift), Math.min(1, tmp.b + lift))
       size.push(rand(2.2, 6.5))
       phase.push(Math.random() * Math.PI * 2)
-      drift.push(rand(1.2, 4))
+      drift.push(rand(0.9, 2.6))
     }
   }
   const geo = track(new THREE.BufferGeometry())
@@ -536,6 +580,36 @@ function buildClouds() {
   }))
   cloudPoints = new THREE.Points(geo, mat)
   cloudGroup.add(cloudPoints)
+}
+
+// ── 生成一条曲折的神经元轴突路径（胞体 a → 枢纽 b）──
+// 真实神经元轴突不是直线：沿主方向蜿蜒前进，每个中间点做垂直偏移。
+// segs 越多越曲折；jitter 控制弯折幅度。返回 Vector3[] 折线路径。
+function axonPath(a, b, segs = 5, jitter = 0.28) {
+  const pts = [a.clone()]
+  const dir = new THREE.Vector3().subVectors(b, a)
+  const len = dir.length()
+  // 构造与主方向垂直的两个基向量，用来做横向弯折
+  const up = Math.abs(dir.y) < len * 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)
+  const e1 = new THREE.Vector3().crossVectors(dir, up).normalize()
+  const e2 = new THREE.Vector3().crossVectors(dir, e1).normalize()
+  const amp = len * jitter
+  let prev = new THREE.Vector3()
+  for (let i = 1; i < segs; i++) {
+    const f = i / segs
+    const p = new THREE.Vector3().copy(a).addScaledVector(dir, f)
+    // 相邻段偏移方向反转，形成 S 形蜿蜒而非单调弧
+    const sign = i % 2 === 0 ? 1 : -1
+    const off = amp * (0.5 + Math.random() * 0.8) * sign
+    const off2 = amp * rand(-0.55, 0.55)
+    p.addScaledVector(e1, off).addScaledVector(e2, off2)
+    // 约束在脑腔内，别穿壳
+    if (p.length() > 46) p.setLength(rand(42, 46))
+    pts.push(p)
+    prev.copy(p)
+  }
+  pts.push(b.clone())
+  return pts
 }
 
 // ── 记忆神经元网络：节点 + 连线 ──
@@ -571,9 +645,9 @@ function buildNetwork(mems) {
     return nodeData.length - 1
   }
 
-  // 标签枢纽节点（柔和青金，适度大小 —— 避免密集堆叠烧白）
+  // 标签枢纽节点（暖亮金，与黄色神经元体系呼应 —— 避免密集堆叠烧白）
   const hubIndex = {}
-  const HUB_COLOR = 0x8fd8c0
+  const HUB_COLOR = 0xffe9a0
   for (const t of tags) {
     const s = THREE.MathUtils.clamp(6 + Math.sqrt(tagCount[t]) * 1.5, 7, 13)
     hubIndex[t] = addNode(hubs[t], HUB_COLOR, s, { kind: 'tag', tag: t, count: tagCount[t] })
@@ -622,27 +696,43 @@ function buildNetwork(mems) {
   nodePoints.userData.hiAttr = hiAttr
   networkGroup.add(nodePoints)
 
-  // 连线：记忆 → 其每个标签枢纽
+  // 连线：记忆胞体 → 其标签枢纽，走曲折的神经元轴突（黄色）
   const linePos = [], lineCol = []
   const cA = new THREE.Color()
+  const cAxon = new THREE.Color(AXON_COLOR)
+  const cHub = new THREE.Color(0xffe9a0)
   list.forEach((m, mi) => {
     const ni = memIndex[mi]
     for (const t of (m.tags || [])) {
       if (hubIndex[t] === undefined) continue
       const a = new THREE.Vector3(positions[ni * 3], positions[ni * 3 + 1], positions[ni * 3 + 2])
       const b = hubs[t]
-      cA.setHex(TYPE_COLOR[m.type] || TYPE_COLOR.semantic)
-      linePos.push(a.x, a.y, a.z, b.x, b.y, b.z)
-      // 由节点色渐变到青色枢纽
-      lineCol.push(cA.r, cA.g, cA.b, 0.32, 0.72, 0.82)
-      pulseState.push({ a, b, t: Math.random(), speed: rand(0.08, 0.26) })
+      // 生成曲折轴突路径并拆成多段
+      const path = axonPath(a, b, 4, 0.24)
+      for (let s = 0; s < path.length - 1; s++) {
+        const p = path[s], q = path[s + 1]
+        linePos.push(p.x, p.y, p.z, q.x, q.y, q.z)
+        // 沿路径由节点色渐变到枢纽亮黄，段间做轻微明暗波动模拟髓鞘
+        const f = s / (path.length - 1)
+        const shade = 0.72 + Math.sin(s * 2.3 + mi) * 0.14
+        cA.copy(cAxon).lerp(cHub, f * 0.7).multiplyScalar(shade)
+        lineCol.push(cA.r, cA.g, cA.b, cA.r, cA.g, cA.b)
+      }
+      // 脉冲电流沿这条曲折路径流动（预计算各段长度用于按弧长均匀插值）
+      const segs = []
+      let total = 0
+      for (let s = 0; s < path.length - 1; s++) {
+        const L = path[s].distanceTo(path[s + 1])
+        segs.push(L); total += L
+      }
+      pulseState.push({ path, segs, total, t: Math.random(), speed: rand(0.05, 0.14) })
     }
   })
   const lgeo = track(new THREE.BufferGeometry())
   lgeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3))
   lgeo.setAttribute('color', new THREE.Float32BufferAttribute(lineCol, 3))
   const lmat = track(new THREE.LineBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.11,
+    vertexColors: true, transparent: true, opacity: 0.13,
     depthWrite: false, blending: THREE.AdditiveBlending
   }))
   linkLines = new THREE.LineSegments(lgeo, lmat)
@@ -663,8 +753,8 @@ function buildPulses() {
   const phase = new Float32Array(n)
   const drift = new Float32Array(n)
   for (let i = 0; i < n; i++) {
-    col[i * 3] = 0.7; col[i * 3 + 1] = 0.95; col[i * 3 + 2] = 1.0
-    size[i] = rand(2.6, 5)
+    col[i * 3] = CURRENT_COLOR[0]; col[i * 3 + 1] = CURRENT_COLOR[1]; col[i * 3 + 2] = CURRENT_COLOR[2]
+    size[i] = rand(3.2, 6)
     phase[i] = Math.random() * 6.28
     drift[i] = 0
   }
@@ -681,6 +771,43 @@ function buildPulses() {
   }))
   pulsePoints = new THREE.Points(g, m)
   scene.add(pulsePoints)
+}
+
+// ── 点击闪光系统：固定容量槽位循环复用，单点 draw call ──
+const FLASH_CAP = 12
+let flashPoints = null
+let flashCursor = 0
+function initFlashes() {
+  if (flashPoints) { brainGroup.remove(flashPoints); disposeObj(flashPoints); flashPoints = null }
+  const pos = new Float32Array(FLASH_CAP * 3)
+  const col = new Float32Array(FLASH_CAP * 3)
+  const start = new Float32Array(FLASH_CAP).fill(-1)
+  const g = track(new THREE.BufferGeometry())
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
+  g.setAttribute('aStart', new THREE.BufferAttribute(start, 1))
+  const m = track(new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() } },
+    vertexShader: flashVert, fragmentShader: flashFrag,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  }))
+  flashPoints = new THREE.Points(g, m)
+  flashPoints.frustumCulled = false
+  brainGroup.add(flashPoints)
+}
+
+// 在世界坐标 point 处触发一次闪光（金色）
+function triggerFlash(point) {
+  if (!flashPoints) return
+  const i = flashCursor % FLASH_CAP
+  flashCursor++
+  const posAttr = flashPoints.geometry.attributes.position
+  const colAttr = flashPoints.geometry.attributes.aColor
+  const startAttr = flashPoints.geometry.attributes.aStart
+  posAttr.array[i * 3] = point.x; posAttr.array[i * 3 + 1] = point.y; posAttr.array[i * 3 + 2] = point.z
+  colAttr.array[i * 3] = 1.0; colAttr.array[i * 3 + 1] = 0.86; colAttr.array[i * 3 + 2] = 0.42
+  startAttr.array[i] = clock.elapsedTime
+  posAttr.needsUpdate = true; colAttr.needsUpdate = true; startAttr.needsUpdate = true
 }
 
 function disposeObj(obj) {
@@ -705,17 +832,18 @@ function animate() {
   if (brainStemPts) brainStemPts.material.uniforms.uTime.value = t
   if (cloudPoints) cloudPoints.material.uniforms.uTime.value = t
   if (pulsePoints) pulsePoints.material.uniforms.uTime.value = t
+  if (flashPoints) flashPoints.material.uniforms.uTime.value = t
 
   // 默认保持经典侧面视角（略转向左后，露出小脑），轻微摆动；用户拖拽后自由旋转
-  if (autoSpin) rotTarget.y = -0.14 + Math.sin(t * 0.16) * 0.14
+  if (autoSpin) rotTarget.y = -0.14 + Math.sin(t * 0.08) * 0.14
   rotCurrent.x += (rotTarget.x + parallax.y * 0.1 - rotCurrent.x) * 0.06
   rotCurrent.y += (rotTarget.y + parallax.x * 0.12 - rotCurrent.y) * 0.06
   brainGroup.rotation.x = rotCurrent.x
   brainGroup.rotation.y = rotCurrent.y
-  const breathe = 1 + Math.sin(t * 0.5) * 0.012
+  const breathe = 1 + Math.sin(t * 0.25) * 0.012
   brainGroup.scale.setScalar(breathe)
   // 脑壳极缓慢独立漂移，制造皮层"蠕动"的生命感
-  if (brainShell) brainShell.rotation.y = Math.sin(t * 0.15) * 0.03
+  if (brainShell) brainShell.rotation.y = Math.sin(t * 0.075) * 0.03
 
   // 相机视差 + 滚轮缩放（距离平滑趋近，越近视差越明显 → 漫游感）
   camera.position.z += (camTarget - camera.position.z) * 0.1
@@ -725,16 +853,21 @@ function animate() {
   camera.position.y += (parallax.y * 4 * par - camera.position.y) * 0.04
   camera.lookAt(0, 0, 0)
 
-  // 脉冲沿连线推进
+  // 脉冲电流沿曲折轴突路径推进（按弧长均匀插值，电流走 S 形而非直线）
   if (pulsePoints && pulseState.length) {
     const arr = pulsePoints.geometry.attributes.position.array
     for (let i = 0; i < pulseState.length; i++) {
       const p = pulseState[i]
       p.t += dt * p.speed
       if (p.t > 1) p.t -= 1
-      arr[i * 3] = p.a.x + (p.b.x - p.a.x) * p.t
-      arr[i * 3 + 1] = p.a.y + (p.b.y - p.a.y) * p.t
-      arr[i * 3 + 2] = p.a.z + (p.b.z - p.a.z) * p.t
+      // 按累计弧长定位当前所在段
+      let d = p.t * p.total, seg = 0
+      while (seg < p.segs.length - 1 && d > p.segs[seg]) { d -= p.segs[seg]; seg++ }
+      const f = p.segs[seg] > 0 ? d / p.segs[seg] : 0
+      const a = p.path[seg], b = p.path[seg + 1]
+      arr[i * 3] = a.x + (b.x - a.x) * f
+      arr[i * 3 + 1] = a.y + (b.y - a.y) * f
+      arr[i * 3 + 2] = a.z + (b.z - a.z) * f
     }
     pulsePoints.geometry.attributes.position.needsUpdate = true
   }
@@ -854,6 +987,12 @@ function onClick() {
   if (dragMoved) return
   if (hoverIndex >= 0 && nodeData[hoverIndex] && nodeData[hoverIndex].kind === 'memory') {
     selectedId.value = nodeData[hoverIndex].id
+    // 点击闪光：取节点局部坐标（networkGroup 与 flashGroup 同在 brainGroup 下，坐标系一致）
+    const p = nodePoints?.userData?.positions
+    if (p) {
+      const at = new THREE.Vector3(p[hoverIndex * 3], p[hoverIndex * 3 + 1], p[hoverIndex * 3 + 2])
+      triggerFlash(at)
+    }
     emit('select', nodeData[hoverIndex])
   }
 }
@@ -867,7 +1006,7 @@ function onResize() {
   camera.updateProjectionMatrix()
   renderer.setSize(w, h)
   const pr = renderer.getPixelRatio()
-  for (const p of [starPoints, brainShell, cloudPoints, pulsePoints, nodePoints]) {
+  for (const p of [starPoints, brainShell, cloudPoints, pulsePoints, nodePoints, flashPoints]) {
     if (p && p.material.uniforms && p.material.uniforms.uPixelRatio) p.material.uniforms.uPixelRatio.value = pr
   }
 }
