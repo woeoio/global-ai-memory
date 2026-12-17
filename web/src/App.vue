@@ -374,11 +374,14 @@ onUnmounted(() => {
 .dh-title b { font-size: 16px; letter-spacing: .05em; color: #eaf6ff; }
 .dh-title i { font-style: normal; font-size: 10.5px; letter-spacing: .08em; color: #6d8bab; }
 .dh-close {
-  width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 14px;
-  color: #8fb4d8; background: rgba(20, 44, 72, .5); border: 1px solid rgba(90, 170, 235, .25);
+  width: 38px; height: 38px; flex-shrink: 0; position: relative; z-index: 2;
+  margin-left: auto; padding: 0;                 /* 覆盖全局 button padding:6px 14px，否则 ✕ 被挤出居中且不点中 */
+  display: flex; align-items: center; justify-content: center; line-height: 1;
+  border-radius: 9px; cursor: pointer; font-size: 17px; font-weight: 600;
+  color: #b9d6f0; background: rgba(30, 62, 96, .7); border: 1px solid rgba(110, 190, 245, .4);
   transition: all .18s;
 }
-.dh-close:hover { color: #fff; background: rgba(220, 80, 90, .35); border-color: rgba(255, 120, 130, .5); }
+.dh-close:hover { color: #fff; background: rgba(220, 80, 90, .55); border-color: rgba(255, 130, 140, .8); transform: scale(1.06); }
 .drawer-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 
 /* 抽屉内组件使用全局 --var 变量，这里补充深色玻璃背景适配 */
