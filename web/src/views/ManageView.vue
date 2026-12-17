@@ -54,7 +54,7 @@
             <th style="width:70px">类型</th>
             <th style="width:80px">用户</th>
             <th>内容</th>
-            <th style="width:110px">标签</th>
+            <th style="width:330px">标签</th>
             <th style="width:90px">重要性</th>
             <th style="width:55px">访问</th>
             <th style="width:110px">操作</th>
