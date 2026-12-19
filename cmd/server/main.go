@@ -93,7 +93,12 @@ func main() {
 		mux.Handle("GET /{$}", http.RedirectHandler("/dashboard", http.StatusFound))
 		mux.Handle("/dashboard", dash)
 		mux.Handle("/dashboard/", dash)
-		log.Infof("dashboard enabled at http://%s/dashboard", cfg.Server.Addr)
+		// 新客户端一键接入引导页：/start（HTML）与 /start.md（纯 Markdown，供 AI/curl 抓取）。
+		// 与 dashboard 同属内网免认证入口，但仅输出 token 与 Bootstrap 模板，不暴露全库正文。
+		start := api.NewStartHandler(eng, authMgr)
+		mux.Handle("GET /start", start)
+		mux.Handle("GET /start.md", start)
+		log.Infof("dashboard enabled at http://%s/dashboard (bootstrap guide at /start)", cfg.Server.Addr)
 	} else {
 		log.Infof("dashboard disabled (dashboard.enabled=false)")
 	}

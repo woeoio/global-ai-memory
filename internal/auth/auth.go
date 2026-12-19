@@ -50,6 +50,31 @@ func New(enabled bool, tokensFile, adminUser string) (*Manager, error) {
 // Enabled 是否启用认证。
 func (m *Manager) Enabled() bool { return m.enabled }
 
+// TokenForUser 返回指定用户的任意一个 token；无匹配或未启用认证时 ok=false。
+// 供 /start 引导页挑选与 Bootstrap 模板同命名空间的令牌（search/list/index 按用户隔离）。
+func (m *Manager) TokenForUser(userID string) (string, bool) {
+	if !m.enabled {
+		return "", false
+	}
+	for tok, u := range m.tokens {
+		if u == userID {
+			return tok, true
+		}
+	}
+	return "", false
+}
+
+// AnyToken 返回任意一个 token 及其 userID，作为引导页的兜底选择。
+func (m *Manager) AnyToken() (string, string, bool) {
+	if !m.enabled {
+		return "", "", false
+	}
+	for tok, u := range m.tokens {
+		return tok, u, true
+	}
+	return "", "", false
+}
+
 // UserFromRequest 从请求解析 user：
 //   - 启用认证：Bearer token → userID；无效 token 返回错误
 //   - 未启用：恒为 default
