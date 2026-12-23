@@ -24,7 +24,7 @@ RUN pnpm run build
 # 同样跑在原生平台，用 TARGETOS/TARGETARCH 交叉编译目标二进制
 FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
 
-ARG VERSION=1.1.5
+ARG VERSION=1.2.1
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src
@@ -46,7 +46,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # ---- 运行阶段 ----
 FROM alpine:3.20
 
-ARG VERSION=1.1.5
+ARG VERSION=1.2.1
 LABEL org.opencontainers.image.title="global-ai-memory" \
       org.opencontainers.image.description="NAS 共享全局 AI 记忆服务：多 PC、多 AI 客户端跨设备共享一份长期记忆" \
       org.opencontainers.image.version="${VERSION}"

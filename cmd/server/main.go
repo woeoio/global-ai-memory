@@ -21,7 +21,7 @@ import (
 	"global-ai-memory/internal/logger"
 )
 
-var version = "1.2.0"
+var version = "1.2.1"
 
 // statusWriter 捕获响应状态码供访问日志使用。
 type statusWriter struct {
@@ -32,6 +32,12 @@ type statusWriter struct {
 func (w *statusWriter) WriteHeader(code int) {
 	w.status = code
 	w.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap 暴露底层 ResponseWriter，使 http.ResponseController 能取到 Flusher
+// （例如 MCP 的 SSE 长连接需要逐事件 Flush）。
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // accessLog 访问日志中间件：记录 IP/方法/路径/状态/耗时（跳过高频健康检查）。
