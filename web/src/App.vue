@@ -106,7 +106,7 @@
 
     <!-- 抽屉 -->
     <transition name="drawer">
-      <aside v-if="panel" class="drawer" :class="{ wide: panel === 'manage' }">
+      <aside v-if="panel" class="drawer" :class="{ wide: panel === 'manage' || panel === 'graph' }">
         <div class="drawer-glow"></div>
         <div class="drawer-head">
           <div class="dh-icon" v-html="activeEntry?.icon"></div>
