@@ -50,7 +50,7 @@ const AXON_COLOR = 0xffc94a          // 神经元轴突（连线）主色
 const CURRENT_COLOR = [1.0, 0.93, 0.62]  // 脉冲电流：亮金白
 
 let renderer, scene, camera, clock, raf
-let brainShell, brainVeil, cerebellumPts, brainStemPts, cloudPoints, starPoints, nodePoints, linkLines, pulsePoints
+let cloudPoints, starPoints, nodePoints, linkLines, pulsePoints
 let flashGroup                     // 点击闪光特效组
 let brainGroup, networkGroup, cloudGroup
 let raycaster, pointer
@@ -83,7 +83,7 @@ const cloudVert = `
   void main() {
     vColor = aColor;
     vec3 p = position;
-    float t = uTime * 0.06;   // 降速50%：粒子流动更舒缓
+    float t = uTime * 0.03;   // 再降速50%：粒子流动更舒缓
     p.x += sin(t + aPhase) * aDrift;
     p.y += cos(t * 0.9 + aPhase * 1.7) * aDrift;
     p.z += sin(t * 0.7 + aPhase * 2.3) * aDrift * 0.6;
@@ -321,10 +321,6 @@ function init() {
   scene.add(brainGroup)
 
   buildStars()
-  buildBrainShell()
-  buildBrainVeil()
-  buildCerebellum()
-  buildBrainStem()
   buildClouds()
   buildNetwork(props.memories)
   buildPulses()
@@ -358,7 +354,7 @@ function buildStars() {
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b
     size[i] = rand(0.6, 2.2)
     phase[i] = Math.random() * Math.PI * 2
-    drift[i] = rand(0.5, 2)
+    drift[i] = rand(0.25, 1)
   }
   const g = track(new THREE.BufferGeometry())
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -373,174 +369,6 @@ function buildStars() {
   }))
   starPoints = new THREE.Points(g, m)
   scene.add(starPoints)
-}
-
-// ── 脑壳：沟回纹理粒子，勾出人脑皮层轮廓（腔体的"墙"）──
-function buildBrainShell() {
-  if (brainShell) { brainGroup.remove(brainShell); disposeObj(brainShell); brainShell = null }
-  const N = 11000
-  const pos = new Float32Array(N * 3)
-  const col = new Float32Array(N * 3)
-  const size = new Float32Array(N)
-  const phase = new Float32Array(N)
-  const drift = new Float32Array(N)
-  const cCool = new THREE.Color(0x2f86c4)
-  const cWarm = new THREE.Color(0x9fdcff)
-  const cGyri = new THREE.Color(0x5fc8ff)
-  const tmp = new THREE.Color()
-  for (let i = 0; i < N; i++) {
-    const theta = Math.random() * Math.PI * 2
-    const phi = Math.acos(rand(-1, 1))
-    const v = brainSurface(theta, phi)
-    // 沿法线轻微抖动，让壳有厚度
-    const j = rand(-0.7, 1.1)
-    pos[i * 3] = v.x + j * 0.45
-    pos[i * 3 + 1] = v.y + j * 0.45
-    pos[i * 3 + 2] = v.z + j * 0.45
-    // 脑回凸起处偏亮青、沟里偏暗冷蓝
-    const hv = gyri(v.x, v.y, v.z)
-    const t = THREE.MathUtils.clamp((hv + 2.4) / 4.8, 0, 1)
-    tmp.copy(cCool).lerp(cGyri, t)
-    if (sylvian(v.x, v.y) > 0.4) tmp.multiplyScalar(0.45)  // 外侧裂压暗成沟
-    tmp.lerp(cWarm, rand(0, 0.12))
-    col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b
-    size[i] = rand(1.5, 3.2) * (v.y > 0 ? 1.1 : 0.85)
-    phase[i] = Math.random() * Math.PI * 2
-    drift[i] = rand(0.15, 0.55)
-  }
-  const g = track(new THREE.BufferGeometry())
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
-  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
-  g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1))
-  g.setAttribute('aDrift', new THREE.BufferAttribute(drift, 1))
-  const m = track(new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() } },
-    vertexShader: cloudVert, fragmentShader: cloudFrag,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
-  }))
-  brainShell = new THREE.Points(g, m)
-  brainGroup.add(brainShell)
-}
-
-// ── 小脑：后下方带横纹的小半球 ──
-function buildCerebellum() {
-  if (cerebellumPts) { brainGroup.remove(cerebellumPts); disposeObj(cerebellumPts) }
-  const N = 2600
-  const pos = new Float32Array(N * 3)
-  const col = new Float32Array(N * 3)
-  const size = new Float32Array(N)
-  const phase = new Float32Array(N)
-  const drift = new Float32Array(N)
-  const base = new THREE.Color(0x2a9fd0)
-  const hi = new THREE.Color(0x86d9ff)
-  const tmp = new THREE.Color()
-  for (let i = 0; i < N; i++) {
-    const theta = Math.random() * Math.PI * 2
-    const phi = Math.acos(rand(-1, 1))
-    const v = cerebellumSurface(theta, phi)
-    pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z
-    // 横纹明暗交替
-    const stripe = (Math.sin(v.y * 1.9) + 1) / 2
-    tmp.copy(base).lerp(hi, stripe * 0.8)
-    col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b
-    size[i] = rand(1.2, 2.6)
-    phase[i] = Math.random() * Math.PI * 2
-    drift[i] = 0.2
-  }
-  const g = track(new THREE.BufferGeometry())
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
-  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
-  g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1))
-  g.setAttribute('aDrift', new THREE.BufferAttribute(drift, 1))
-  const m = track(new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() } },
-    vertexShader: cloudVert, fragmentShader: cloudFrag,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
-  }))
-  const points = new THREE.Points(g, m)
-  points.userData.isCerebellum = true
-  brainGroup.add(points)
-  cerebellumPts = points
-}
-
-// ── 脑干：从脑底向下延伸的柱状结构 ──
-function buildBrainStem() {
-  if (brainStemPts) { brainGroup.remove(brainStemPts); disposeObj(brainStemPts) }
-  const N = 700
-  const pos = [], col = [], size = [], phase = [], drift = []
-  const base = new THREE.Color(0x3aa0cf)
-  const hi = new THREE.Color(0xa8e3ff)
-  const tmp = new THREE.Color()
-  for (let i = 0; i < N; i++) {
-    const t = Math.random()              // 0 顶 → 1 底
-    const y = -12 - t * 26
-    const r = 6 - t * 2.2                // 上粗下细
-    const a = Math.random() * Math.PI * 2
-    const rr = r * Math.sqrt(Math.random())
-    const x = -9 + Math.cos(a) * rr + t * 2
-    const z = Math.sin(a) * rr * 0.8
-    pos.push(x, y, z)
-    tmp.copy(base).lerp(hi, rand(0, 0.5))
-    col.push(tmp.r, tmp.g, tmp.b)
-    size.push(rand(1.3, 2.8))
-    phase.push(Math.random() * Math.PI * 2)
-    drift.push(0.2)
-  }
-  const g = track(new THREE.BufferGeometry())
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3))
-  g.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1))
-  g.setAttribute('aPhase', new THREE.Float32BufferAttribute(phase, 1))
-  g.setAttribute('aDrift', new THREE.Float32BufferAttribute(drift, 1))
-  const m = track(new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPixelRatio: { value: renderer.getPixelRatio() } },
-    vertexShader: cloudVert, fragmentShader: cloudFrag,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
-  }))
-  const points = new THREE.Points(g, m)
-  brainGroup.add(points)
-  brainStemPts = points
-}
-
-// ── 脑膜：经纬线勾出半透明腔体体积感 ──
-function buildBrainVeil() {
-  if (brainVeil) { brainGroup.remove(brainVeil); disposeObj(brainVeil); brainVeil = null }
-  const linePos = [], lineCol = []
-  const c = new THREE.Color(0x2f7fb8)
-  const LAT = 9, LON = 14, SEG = 46
-  const pushSeg = (v1, v2, alpha) => {
-    linePos.push(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z)
-    lineCol.push(c.r * alpha, c.g * alpha, c.b * alpha, c.r * alpha, c.g * alpha, c.b * alpha)
-  }
-  // 纬线（避开两极）
-  for (let la = 1; la < LAT; la++) {
-    const phi = 0.12 + (la / LAT) * (Math.PI - 0.24)
-    for (let s = 0; s < SEG; s++) {
-      const t1 = (s / SEG) * Math.PI * 2
-      const t2 = ((s + 1) / SEG) * Math.PI * 2
-      pushSeg(brainSurface(t1, phi), brainSurface(t2, phi), 0.42)
-    }
-  }
-  // 经线（避开两极，防止汇聚成尖刺）
-  for (let lo = 0; lo < LON; lo++) {
-    const theta = (lo / LON) * Math.PI * 2
-    for (let s = 0; s < SEG; s++) {
-      const p1 = 0.12 + (s / SEG) * (Math.PI - 0.24)
-      const p2 = 0.12 + ((s + 1) / SEG) * (Math.PI - 0.24)
-      pushSeg(brainSurface(theta, p1), brainSurface(theta, p2), 0.3)
-    }
-  }
-  const g = track(new THREE.BufferGeometry())
-  g.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(lineCol, 3))
-  const m = track(new THREE.LineBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.1,
-    depthWrite: false, blending: THREE.AdditiveBlending
-  }))
-  brainVeil = new THREE.LineSegments(g, m)
-  brainGroup.add(brainVeil)
 }
 
 // ── 多彩云团（脑腔内部填充，钢铁侠全息云感）──
@@ -564,7 +392,7 @@ function buildClouds() {
       col.push(Math.min(1, tmp.r + lift), Math.min(1, tmp.g + lift), Math.min(1, tmp.b + lift))
       size.push(rand(2.2, 6.5))
       phase.push(Math.random() * Math.PI * 2)
-      drift.push(rand(0.9, 2.6))
+      drift.push(rand(0.45, 1.3))
     }
   }
   const geo = track(new THREE.BufferGeometry())
@@ -725,7 +553,7 @@ function buildNetwork(mems) {
         const L = path[s].distanceTo(path[s + 1])
         segs.push(L); total += L
       }
-      pulseState.push({ path, segs, total, t: Math.random(), speed: rand(0.05, 0.14) })
+      pulseState.push({ path, segs, total, t: Math.random(), speed: rand(0.025, 0.07) })
     }
   })
   const lgeo = track(new THREE.BufferGeometry())
@@ -827,23 +655,18 @@ function animate() {
 
   //  shader 时间
   if (starPoints) starPoints.material.uniforms.uTime.value = t
-  if (brainShell) brainShell.material.uniforms.uTime.value = t
-  if (cerebellumPts) cerebellumPts.material.uniforms.uTime.value = t
-  if (brainStemPts) brainStemPts.material.uniforms.uTime.value = t
   if (cloudPoints) cloudPoints.material.uniforms.uTime.value = t
   if (pulsePoints) pulsePoints.material.uniforms.uTime.value = t
   if (flashPoints) flashPoints.material.uniforms.uTime.value = t
 
-  // 默认保持经典侧面视角（略转向左后，露出小脑），轻微摆动；用户拖拽后自由旋转
-  if (autoSpin) rotTarget.y = -0.14 + Math.sin(t * 0.08) * 0.14
+  // 默认轻微摆动；用户拖拽后自由旋转
+  if (autoSpin) rotTarget.y = -0.14 + Math.sin(t * 0.04) * 0.14
   rotCurrent.x += (rotTarget.x + parallax.y * 0.1 - rotCurrent.x) * 0.06
   rotCurrent.y += (rotTarget.y + parallax.x * 0.12 - rotCurrent.y) * 0.06
   brainGroup.rotation.x = rotCurrent.x
   brainGroup.rotation.y = rotCurrent.y
-  const breathe = 1 + Math.sin(t * 0.25) * 0.012
+  const breathe = 1 + Math.sin(t * 0.125) * 0.012
   brainGroup.scale.setScalar(breathe)
-  // 脑壳极缓慢独立漂移，制造皮层"蠕动"的生命感
-  if (brainShell) brainShell.rotation.y = Math.sin(t * 0.075) * 0.03
 
   // 相机视差 + 滚轮缩放（距离平滑趋近，越近视差越明显 → 漫游感）
   camera.position.z += (camTarget - camera.position.z) * 0.1
@@ -1006,7 +829,7 @@ function onResize() {
   camera.updateProjectionMatrix()
   renderer.setSize(w, h)
   const pr = renderer.getPixelRatio()
-  for (const p of [starPoints, brainShell, cloudPoints, pulsePoints, nodePoints, flashPoints]) {
+  for (const p of [starPoints, cloudPoints, pulsePoints, nodePoints, flashPoints]) {
     if (p && p.material.uniforms && p.material.uniforms.uPixelRatio) p.material.uniforms.uPixelRatio.value = pr
   }
 }
