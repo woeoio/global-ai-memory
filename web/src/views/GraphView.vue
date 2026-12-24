@@ -9,6 +9,8 @@
       </div>
     </div>
     <div ref="chartEl" class="chart" @mousemove="onMove">
+      <!-- force-graph 挂载点：它会清空自身容器的 innerHTML，必须与 Vue 管理的 legend/tooltip 隔离 -->
+      <div ref="graphEl" class="graph-canvas"></div>
       <div class="legend">
         <span><i style="background:#5b8ff9"></i>语义</span>
         <span><i style="background:#5ad8a6"></i>事件</span>
@@ -42,6 +44,7 @@ import ForceGraph from 'force-graph'
 import { getMemories, notifyChanged } from '../api'
 
 const chartEl = ref(null)
+const graphEl = ref(null)
 const keyword = ref('')
 const showTagLabel = ref(false)
 const detail = ref(null)
@@ -224,7 +227,7 @@ function resize() {
 }
 
 onMounted(async () => {
-  fg = ForceGraph()(chartEl.value)
+  fg = ForceGraph()(graphEl.value)
     .backgroundColor('rgba(0,0,0,0)')
     .nodeRelSize(4)
     .nodeVal('val')
@@ -281,6 +284,7 @@ watch(keyword, () => nextTick(buildGraph))
 .kw { width: 220px; }
 .toggle { color: var(--text-dim); font-size: 12px; display: flex; align-items: center; gap: 5px; cursor: pointer; }
 .chart { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.graph-canvas { position: absolute; inset: 0; }
 
 .legend {
   position: absolute;
